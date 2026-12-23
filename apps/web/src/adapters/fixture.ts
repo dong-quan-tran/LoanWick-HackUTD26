@@ -1,7 +1,8 @@
 // Development-only simulator. Never imported by the live entry point.
+import { VerifiedUploadSchema, hasLiveExplanation } from './verification-service';
 import { z } from 'zod';
 import {
-  ApplicationSchema, AuditEventSchema, BorrowerCaseViewSchema, BorrowerResponseSchema, CentsSchema, ClarificationRequestSchema,
+  ApplicationSchema, AuditEventSchema, BorrowerCaseViewSchema, BorrowerResponseSchema, ClarificationRequestSchema,
   DemoReleaseSchema, DocumentMetadataSchema, EvidenceSchema, FindingSchema, IdSchema, InvestigationJobSchema, InvestigationSnapshotSchema,
   PaymentInstructionSchema, StaffCaseViewSchema, ToolEventSchema,
 } from '@loanwick/contracts';
@@ -20,20 +21,6 @@ const RelatedApplicationSchema = ApplicationSchema.pick({ id: true, businessName
 const UploadRecordSchema = z.strictObject({
   applicationId: IdSchema, relatedApplications: z.array(RelatedApplicationSchema).max(1_000),
   documents: z.array(DocumentMetadataSchema).max(1_000), evidence: z.array(EvidenceSchema).max(1_000),
-});
-const findingShape = FindingSchema.shape;
-const VerifiedUploadSchema = z.object({
-  applicationId: IdSchema, filename: z.string().min(1).max(200), executionMode: z.enum(['live', 'fixture']), model: z.string().min(1).max(200),
-  extracted: z.object({ businessName: z.string().nullable(), amountCents: CentsSchema.nullable(), currency: z.string().nullable(), identifier: z.string().nullable(), exclusiveOwnershipClaim: z.boolean() }),
-  comparedWith: z.array(z.unknown()).max(1_000), tools: z.array(z.object({ name: ToolEventSchema.shape.toolName, status: ToolEventSchema.shape.status })).max(100),
-  findings: z.array(z.object({
-    id: findingShape.deduplicationKey, findingType: findingShape.findingType, severity: findingShape.severity, title: findingShape.title, explanation: findingShape.explanation,
-    uncertainty: findingShape.uncertainty, suggestedNextStep: findingShape.suggestedNextStep, applicationIds: findingShape.applicationIds, evidenceIds: findingShape.evidenceIds, facts: findingShape.facts,
-  })).max(100),
-  case: z.object({
-    application: z.object({ id: IdSchema, businessName: ApplicationSchema.shape.businessName }), relatedApplications: z.array(RelatedApplicationSchema).max(1_000),
-    evidence: z.array(EvidenceSchema).max(1_000), documents: z.array(DocumentMetadataSchema.pick({ id: true, applicationId: true, displayFilename: true, version: true })).max(1_000),
-  }),
 });
 const StateSchema = z.strictObject({
   version: z.literal(1), snapshot: InvestigationSnapshotSchema,
@@ -316,6 +303,10 @@ export class FixtureAdapter implements FrontendAdapter {
       if (this.failure === 'offline') fail('INVALID_STATE', 'Disconnected. Retry the connection before continuing.');
       if (this.user.role !== 'officer') fail('UNAUTHORIZED', 'Only a loan officer can add a verified contract.');
       const upload = VerifiedUploadSchema.safeParse(response).data ?? fail('INVALID_INPUT', 'The verification result could not be added to Applications.');
+      if (upload.coverage.status !== 'complete' || !upload.coverage.compared || upload.coverage.skipped ||
+          normalizeIdentifier(upload.extracted.identifier).state !== 'valid') {
+        fail('INVALID_INPUT', 'Incomplete equipment comparisons cannot be added to Applications.');
+      }
       const applicationId = upload.applicationId;
       if (!/^[a-f0-9]{64}$/.test(fileSha256) || applicationId !== `upload-${fileSha256.slice(0, 12)}` || upload.case.application.id !== applicationId) fail('INVALID_INPUT', 'The verification result does not match the uploaded contract.');
       const replica = replicatedSubmission(this.state.snapshot, applicationId, upload.extracted.identifier);
@@ -341,10 +332,10 @@ export class FixtureAdapter implements FrontendAdapter {
       if (upload.extracted.identifier && identifier) s.collateral.push({ id: `asset-${applicationId}`, applicationId, assetType: 'equipment', identifier: upload.extracted.identifier, description: 'Equipment listed in the uploaded contract',
         exclusiveOwnershipClaim: ownership ? upload.extracted.exclusiveOwnershipClaim : null, active: true, evidenceIds: [identifier.id], ownershipEvidenceIds: ownership ? [ownership.id] : [] });
       const job = { id: id(), applicationId, capturedRevisions: captureSourceRevisions(s.applications), status: 'succeeded' as const, runKey: correlationId, executionMode: upload.executionMode,
-        claimedBy: null, claimToken: null, leaseExpiresAt: null, startedAt: createdAt, completedAt: createdAt, modelId: upload.executionMode === 'live' ? upload.model : null, errorCode: null };
+        claimedBy: null, claimToken: null, leaseExpiresAt: null, startedAt: createdAt, completedAt: createdAt, modelId: hasLiveExplanation(upload) ? upload.model : null, errorCode: null };
       next.jobs.push(job);
       const tools = [...upload.tools.map(tool => ({ toolName: tool.name, status: tool.status, safeOutputSummary: 'Reported by the verification service.' })),
-        { toolName: 'compareUploadedContract', status: 'succeeded' as const, safeOutputSummary: `Compared with ${upload.comparedWith.length} loans on file; ${upload.findings.length} concern${upload.findings.length === 1 ? '' : 's'} returned. This is not a safety guarantee.` }];
+        { toolName: 'compareUploadedContract', status: 'succeeded' as const, safeOutputSummary: `Equipment compared with ${upload.coverage.compared} of ${upload.coverage.total} demo loans; ${upload.findings.length} concern${upload.findings.length === 1 ? '' : 's'} returned. This is not a safety guarantee.` }];
       next.events.push(...tools.map((tool, index) => ({ ...tool, id: id(), investigationJobId: job.id, sequence: index + 1, safeInputSummary: upload.filename, durationMs: 0, createdAt })));
       const observedRevisions = captureSourceRevisions(s.applications.filter(a => a.id === applicationId));
       const normalized = normalizeIdentifier(upload.extracted.identifier);
@@ -357,7 +348,7 @@ export class FixtureAdapter implements FrontendAdapter {
       })));
       next.uploads.push({ applicationId, relatedApplications: upload.case.relatedApplications, documents: related.map(item => item.document), evidence: upload.case.evidence.filter(e => e.applicationId !== applicationId) });
       for (const item of related) next.sources[item.document.id] = item.raw;
-      next.audit.push({ id: id(), applicationId, actorId, action: 'contract_verified', safeDetails: `${upload.filename} was read and compared with ${upload.comparedWith.length} loans on file by the ${upload.executionMode} verification service.`, createdAt });
+      next.audit.push({ id: id(), applicationId, actorId, action: 'contract_verified', safeDetails: `${upload.filename} was checked against ${upload.coverage.compared} of ${upload.coverage.total} demo loans. AI explanation: ${hasLiveExplanation(upload) ? "available" : "unavailable"}.`, createdAt });
       this.state = StateSchema.safeParse(next).data ?? fail('INVALID_INPUT', 'The verification result could not be added to Applications.');
       return { applicationId };
     });

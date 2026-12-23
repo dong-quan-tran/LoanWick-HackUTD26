@@ -10,7 +10,9 @@ Portfolio summaries aggregate the complete authorized `PortfolioItem[]`, indepen
 
 At 700px and below, shared navigation expands from Menu and supports Escape; portfolio filters stack and the table scrolls within a focusable contained region. Metrics use four columns on desktop, two at 999px and below, and one at 599px and below. Borrower synthetic supporting-document content remains grouped in its tinted panel.
 
-Officer file checks cover a 10 MB limit, extension, PDF header/DOCX package markers, and the selected bytes' SHA-256. They do not extract contract text or certify authenticity. Both contract verification and sample runs progress through a staged sequence of plain-language status updates (reading contract pages, comparing equipment IDs and sole-ownership claims, calculating connected borrower limits, and preparing the summary) before revealing non-technical concern titles, explanations, and human-readable document records that translate raw JSON/JSONPath locators into clear business labels and application context. Default PDF/DOCX intake reports unavailable and explicitly says the file was not uploaded.
+Local file checks validate size, format markers and SHA-256. Only the explicit sample action runs the staged demo. In the built demo, the browser sends the selected text PDF to the same-origin worker endpoint. Deploy the worker with the web build. Responses must include comparison coverage, the correct source and, for uploads, the full file digest and corresponding application ID. A mismatched or incomplete response cannot produce a verified result.
+
+Run `npm run test:e2e:service` after installing Playwright Chromium. The suite starts Vite preview on port 5188 and a local fixture worker on 18787. It routes browser requests to the worker, with controlled response changes for failure cases. It does not exercise a deployed proxy, live provider or database.
 
 `LiveAdapter.uploadContract` uses officer application scope, `supporting_document`, optional request ID omitted, and the existing single-use HTTPS capability protocol. Enable `VITE_CONTRACT_UPLOAD_ENABLED=true` only after the configured worker privately stores and extracts PDF/DOCX. The client waits for matching owned document metadata/hash, reconciles uncertain attempts, and refuses blind replay. The screen requests a live investigation only after the stored contract's extraction succeeds; messages come from actual document/job/tool projections. Failed/unsupported extraction and worker failures stay visible. No PDF/DOCX worker service or model verification has been exercised here.
 
@@ -41,7 +43,7 @@ npx playwright install chromium
 npm run test:e2e --workspace @loanwick/web
 ```
 
-`check` runs the shared-package typecheck, 95 shared/database-adapter/source-seed tests, the fixture evaluator and database-source freshness check, frontend typechecking, and 32 frontend adapter/workflow/upload/file/portfolio tests. The worker's separate suite contains 13 tests. The current 21-test Chromium suite covers the dashboard at 1131×713, 1440×900, and 390×844; table filtering and subscription updates; role-specific homes; mobile Menu/Escape; dossier keyboard/direct-input/sample/reset/reduced-motion behavior; uploads/messages/disconnection; the borrower/reviewer round trip; stale checks and release persistence; and live connection failure without fixture fallback. All 32 web unit tests (including three aggregation tests), all 21 browser tests, and both fixture/live production builds passed after the revamp. Automated Axe scans passed within the browser suite; this does not establish whole-product accessibility conformance. The revamp did not rerun cloud or real-database integration checks.
+Run `npm run check` for shared and web unit suites, type checks, evaluation and seed freshness. Worker and browser suites are separate. See the [roadmap](LOANWICK_ROADMAP.md#verification) for the full command list.
 
 Current captures under repository-root `.impeccable/review/` include `dashboard-reference.png`, `dashboard-desktop.png`, `dashboard-mobile.png`, `dossier-cover-desktop.png`, `dossier-cover-mobile.png`, `desk-desktop.png`, `desk-mobile.png`, `verification-evidence-desktop.png`, `mobile.png` (borrower), and `review-stale.png`. Existing shipping rasters are reused with adjacent provenance; no new raster was generated. The dated integration reports below retain their original test counts and limits.
 
@@ -110,11 +112,11 @@ Before calling the live frontend complete:
 
 Browser release controls require reviewer role and server `canRelease`. Mutation success waits for an observed matching record after the reducer completes. Uncertain results require reconciliation before retry; release retries retain the same idempotency key. The adapter does not compute live readiness with frontend policy helpers.
 
-## Current verification boundary
+## Historical verification boundary (November 2026)
 
 The deterministic foundation, frontend unit tests, fixture browser journey, responsive captures, automated accessibility checks, fixture/live production builds, and the real database browser check described above have executed successfully. Person 3's isolated typecheck, 13 tests, and fixture clock-tool smoke also pass at `cd9cf5f`; its smoke explicitly reports `connectedDatabase: false`. No connected NVIDIA investigation, original-source download service, or running production upload/extraction service has been verified. The full A–D milestones remain pending; the local database subset does not stand in for their missing worker/document evidence.
 
-## Current branch compatibility audit
+## Historical branch compatibility audit
 
 Inspected after refreshing origin on November 8, 2026:
 

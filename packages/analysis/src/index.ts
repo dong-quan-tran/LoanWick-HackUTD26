@@ -194,6 +194,24 @@ export function analyzeSnapshot(snapshot: AnalysisSnapshot): AnalysisToolResult 
     sourceRevisions: captureSourceRevisions(snapshot.applications), skippedCollateralIds,
   };
 }
+// An absent target claim never reaches skippedCollateralIds. Count eligible loans
+// separately from the whole portfolio, including loans with no equipment at all.
+export function comparisonCoverage(snapshot: AnalysisSnapshot, analysis = analyzeSnapshot(snapshot)) {
+  const active = new Set(snapshot.applications.filter(a => activeStages.has(a.stage)).map(a => a.id));
+  const claims = snapshot.collateral.filter(c => c.active && active.has(c.applicationId));
+  const target = claims.filter(c => c.applicationId === snapshot.applicationId);
+  const skipped = new Set(analysis.skippedCollateralIds);
+  const types = new Set(target.filter(c => !skipped.has(c.id)).map(c => c.assetType));
+  const compared = new Set(claims.filter(c => c.applicationId !== snapshot.applicationId &&
+    types.has(c.assetType) && !skipped.has(c.id)).map(c => c.applicationId)).size;
+  const total = snapshot.applications.length - 1;
+  const status = !target.length || target.every(c => normalizeIdentifier(c.identifier).state === 'unknown') ? 'missing'
+    : !types.size ? 'unsupported'
+    : !compared ? 'empty'
+    : skipped.size ? 'partial' : 'complete';
+  return { status, compared, total, skipped: skipped.size };
+}
+
 // Domain-only readiness: caller authorization and transactional recheck stay in DB.
 export function getPolicyReadiness(input: {
   application: Application; reviews: readonly ReviewRecord[];
