@@ -8,12 +8,12 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 
 ## Progress tracker
 
-**Updated 2026-12-23 · 0 of 8 milestones complete · Next up [LW-01](#lw-01--verification-accuracy)**
+**Updated 2026-12-23 · 0 of 8 milestones complete · In review [LW-01](#lw-01--verification-accuracy)**
 
 | ID | Deliverable | Depends on | Status | Evidence or next action |
 | --- | --- | --- | --- | --- |
 | LW-00 | Audit and local baseline | — | Done | [Baseline](#baseline) at b7501f7 |
-| LW-01 | Accurate results and explicit demo mode | LW-00 | Ready | Start with the missing serial regression |
+| LW-01 | Accurate results and explicit demo mode | LW-00 | In review | [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2) · Review checks before merging |
 | LW-02 | Document intake and source citations | LW-01 | Planned | Define supported formats and extraction tests |
 | LW-03 | Persistent portfolio comparisons | LW-01, LW-02 | Planned | Trace one authorized upload through a saved case |
 | LW-04 | Access controls and document lifecycle | LW-02, LW-03 | Planned | Verify isolation before using any private data |
@@ -26,18 +26,21 @@ Use **Planned → Ready → In progress → In review → Done**. Use **Blocked*
 
 ## Session handoff
 
-**Last session · 2026-12-23.** Audited the fork at [b7501f7](https://github.com/dong-quan-tran/LoanWick-HackUTD26/commit/b7501f7d6731ba97c399d11c98c8dad96fee461a). Prepared this plan. No application changes or implementation PRs in this session. No blocker for LW-01.
+**2026-12-23 · LW-01 in review.** [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2) targets this fork's `main` from `1-verification-accuracy`. Implementation [0e8f60f](https://github.com/dong-quan-tran/LoanWick-HackUTD26/commit/0e8f60f6a93d7d157648c8ad53d3fc2fb22ce852) adapts the service request handling from 20f1bdd while retaining evidence details, duplicate checks and the separate connected adapter.
+
+**What changed.** The worker reports coverage separately from findings. Three of eight demo loans have comparable equipment IDs. The built demo verifies the file digest and source, shows incomplete checks with next steps, and keeps incomplete submissions out of Applications to avoid a misleading Clear badge. Findings remain visible on the desk. Local samples require an explicit action. Only a successful live explanation receives model credit.
+
+**Local verification.** Reproduced the old false clean result first. All 238 tests passed after the fix (95 shared, 56 web, 56 worker, 23 development browser, 8 built-demo browser). Both builds, type checks, evaluation and seed check passed. Used a temporary Playwright configuration pointing to separately installed Chromium because the bundled browser was unavailable. Replayed the original three PDFs against the fixture worker. Duplicate returned one conflict, unique returned none and missing ID reported zero comparisons. Live NVIDIA, deployed proxy and a connected database remain unverified.
 
 **Resume here**
 
-1. Read this file on the fork's [main branch](https://github.com/dong-quan-tran/LoanWick-HackUTD26/tree/main) if present. Until it lands, use [docs/loanwick-roadmap](https://github.com/dong-quan-tran/LoanWick-HackUTD26/blob/docs/loanwick-roadmap/docs/LOANWICK_ROADMAP.md). Check the fork's open PRs for newer handoffs or unfinished work. Confirm the remote owner is `dong-quan-tran`.
-2. Read [AGENTS.md](../AGENTS.md) and [PRODUCT.md](../PRODUCT.md). Fetch current main, check the working tree and resume any active branch before starting another. For new work, branch from current main. If this plan is still pending, keep tracker edits on the roadmap branch until it lands.
-3. **First implementation task · LW-01a.** Reproduce the missing-serial case in a worker test and a production-response UI test. Assert that the officer sees “Equipment ID missing — comparison incomplete” and gets a request for the missing ID. Preserve any independent findings. Then implement the smallest shared result change that passes both tests.
-4. Run the [relevant checks](#verification). Update this handoff and tracker with the branch, commit or PR, tests run, failures, decisions, blockers and exact next action. Keep only the latest handoff here. Append a short dated entry to the change log.
+1. Check PR #2, review feedback and CI on `dong-quan-tran/LoanWick-HackUTD26`. If still open, resume that branch for fixes. After merge, mark LW-01 Done, advance the total to 1 of 8 and mark LW-02 Ready. Deploy matching worker and web versions together. Older responses lack the required coverage and digest.
+2. Start LW-02 on fresh fork main after reading [AGENTS.md](../AGENTS.md) and [PRODUCT.md](../PRODUCT.md). First document supported formats and add extraction tests for encrypted, mismatched and low-quality documents in [intake.test.ts](../apps/worker/tests/intake.test.ts). Keep OCR and DOCX capabilities separate.
+3. Run the [relevant checks](#verification), update the tracker, replace this handoff with current evidence and the next action, and append a dated change log entry.
 
 **Copy into a new chat**
 
-> Resume LoanWick in dong-quan-tran/LoanWick-HackUTD26. Read docs/LOANWICK_ROADMAP.md on main, falling back to docs/loanwick-roadmap if absent. Check active PRs and the session handoff. Continue the first unfinished task, run relevant tests and update the tracker and handoff. Keep changes on my fork.
+> Resume LoanWick in dong-quan-tran/LoanWick-HackUTD26. Read docs/LOANWICK_ROADMAP.md on main and check open PRs for a newer version. Read the latest session handoff. Continue the first unfinished task, run relevant tests and update the tracker and handoff. Keep changes on my fork.
 
 ## Baseline
 
@@ -50,24 +53,24 @@ The [web app](../apps/web/src/ContractVerification.tsx), [worker API](../apps/wo
 | Type checks, deterministic evaluation, seed consistency and web build | Passed |
 | Live NVIDIA, connected database and deployed site | Unverified in this audit |
 
-The worker processed three synthetic text PDFs from [1-demo-pdf-data](https://github.com/dong-quan-tran/LoanWick-HackUTD26/tree/1-demo-pdf-data/fixtures/demo-pdfs) in fixture mode. Each run compared against eight seeded loans. These files were on a separate branch at audit time.
+The worker processed three synthetic text PDFs from [1-demo-pdf-data](https://github.com/dong-quan-tran/LoanWick-HackUTD26/tree/1-demo-pdf-data/fixtures/demo-pdfs) in fixture mode. Each run loaded eight seeded loans. LW-01 established that three have comparable equipment IDs. These files were on a separate branch at audit time.
 
 | PDF | Observed | Required officer-facing result |
 | --- | --- | --- |
 | 01-duplicate-collateral.pdf | FL-004821, one finding | Show the conflicting claim and both source excerpts |
-| 02-unique-collateral.pdf | DEMO-PS-783260, zero findings | No match among the eight demo loans checked |
+| 02-unique-collateral.pdf | DEMO-PS-783260, zero findings | No conflict among the three comparable loans |
 | 03-missing-serial.pdf | Null identifier, zero findings | Incomplete comparison and a request for the ID |
 
-The current UI can give the same reassuring message for the last two cases. Local development can also run a staged sample investigation after file selection. In a production fixture build, the UI posts the file to `/api/investigate`. The connected database adapter uses a separate flow. Test each path explicitly.
+Before LW-01 the UI could give the same reassuring message for the last two cases. Local development could also run a staged sample investigation after file selection. In a production fixture build, the UI posts the file to `/api/investigate`. The connected database adapter uses a separate flow. Test each path explicitly.
 
 ## Milestones
 
 ### LW-01 · Verification accuracy
 
-- [ ] **LW-01a** Carry comparison coverage from analysis through the API to the screen. Track missing, unsupported and skipped identifiers independently of findings. Cover all three PDFs above, a mixed case with both a conflict and a skipped item, and an empty comparison set.
-- [ ] **LW-01b** Separate “Run sample” from “Verify contract”. When upload processing is unavailable, explain why and offer an explicit sample action. Never silently substitute fixture results for a selected file.
-- [ ] **LW-01c** Show dataset, comparison count, all findings and actual AI outcome. Keep deterministic findings visible when an explanation fails. Test timeouts, HTTP 429, malformed responses and stale responses after reset.
-- [ ] **LW-01d** Review [20f1bdd](https://github.com/dong-quan-tran/LoanWick-HackUTD26/commit/20f1bdd6e969c85cd0b5b1447ff6c01e84927554) for reusable UI and service tests. A trial merge conflicted in ContractVerification.tsx. Preserve newer duplicate-submission behavior and the connected flow. Update the README's mode descriptions.
+- [x] **LW-01a** Carry comparison coverage from analysis through the API to the screen. Track missing, unsupported and skipped identifiers independently of findings. Cover all three PDFs above, a mixed case with both a conflict and a skipped item, and an empty comparison set.
+- [x] **LW-01b** Separate “Run sample” from “Verify contract”. When upload processing is unavailable, explain why and offer an explicit sample action. Never silently substitute fixture results for a selected file.
+- [x] **LW-01c** Show dataset, comparison count, all findings and actual AI outcome. Keep deterministic findings visible when an explanation fails. Test timeouts, HTTP 429, malformed responses and stale responses after reset.
+- [x] **LW-01d** Review [20f1bdd](https://github.com/dong-quan-tran/LoanWick-HackUTD26/commit/20f1bdd6e969c85cd0b5b1447ff6c01e84927554) for reusable UI and service tests. A trial merge conflicted in ContractVerification.tsx. Preserve newer duplicate-submission behavior and the connected flow. Update the README's mode descriptions.
 
 **Acceptance** — A missing ID, a completed comparison with no match and a confirmed conflict produce distinct results. Every uploaded-file result can be traced to the selected file. The UI never claims successful AI review solely because a model name was configured.
 
@@ -139,9 +142,11 @@ npm test --workspace @loanwick/worker
 npm run build:web
 npx playwright install chromium
 npm run test:e2e
+npm run test:e2e:service
+npm run build:live --workspace @loanwick/web
 ```
 
-The root check omits worker tests and browser tests at the audited revision. For LW-01 start with [upload snapshot tests](../apps/worker/tests/upload-snapshot.test.ts), [verified upload tests](../apps/web/tests/verified-upload.test.ts) and [verification browser tests](../apps/web/e2e/verification.spec.ts). Add production-build API response coverage alongside the development browser suite.
+The root check omits worker tests and browser tests at the audited revision. For LW-01 start with [upload snapshot tests](../apps/worker/tests/upload-snapshot.test.ts), [verified upload tests](../apps/web/tests/verified-upload.test.ts) and [verification browser tests](../apps/web/e2e/verification.spec.ts). The [built-demo browser suite](../apps/web/e2e-service/upload.spec.ts) uses a local fixture worker and controlled error responses.
 
 For database changes, follow [DATABASE-TESTS.md](DATABASE-TESTS.md) for the required CLI and disposable server setup. Run `npm ci --prefix spacetimedb`, `npm run test:database:local` and the applicable connected browser suite. Keep provider credentials server-side. Record fixture, mocked, local database and connected provider results separately.
 
@@ -152,3 +157,4 @@ Use synthetic data for development and public demos. A match is a review concern
 ## Change log
 
 - **2026-12-23** — Established the audit baseline, documented three PDF outcomes and selected LW-01a as the first implementation task.
+- **2026-12-23** — Implemented LW-01a–d and opened [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2). Awaiting review and merge.
