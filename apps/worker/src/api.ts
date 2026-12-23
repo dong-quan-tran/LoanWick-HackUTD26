@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { analyzeSnapshot } from "@loanwick/analysis";
+import { analyzeSnapshot, comparisonCoverage } from "@loanwick/analysis";
 import type { AnalysisSnapshot } from "@loanwick/contracts";
 import type { DatabaseFindingInput } from "@loanwick/database-adapter";
 
@@ -67,6 +67,7 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
     send(response, 200, {
       source: "uploaded-contract",
       filename,
+      sha256,
       extracted: uploadedFields(extraction),
       comparedWith: seededLoans.map((loan) => ({ id: loan.id, businessName: loan.businessName })),
       ...(await investigate(snapshot)),
@@ -126,7 +127,8 @@ async function investigate(snapshot: AnalysisSnapshot) {
 
 function presentFindings(snapshot: AnalysisSnapshot, findings: DatabaseFindingInput[]) {
   const names = new Map(snapshot.applications.map((application) => [application.id, application.businessName]));
-  const results = analyzeSnapshot(snapshot).results;
+  const analysis = analyzeSnapshot(snapshot);
+  const { results } = analysis;
   const sameEvidence = (left: readonly string[], right: readonly string[]) => [...left].sort().join("|") === [...right].sort().join("|");
   const cited = new Set(findings.flatMap((finding) => finding.evidenceIds));
   const evidence = snapshot.evidence.filter((item) => cited.has(item.id));
@@ -134,6 +136,7 @@ function presentFindings(snapshot: AnalysisSnapshot, findings: DatabaseFindingIn
   const relatedIds = new Set(findings.flatMap((finding) => finding.relatedApplicationIds));
   const target = snapshot.applications.find((application) => application.id === snapshot.applicationId);
   return {
+    coverage: comparisonCoverage(snapshot, analysis),
     findings: findings.map((finding) => ({
       id: finding.deduplicationKey,
       type: finding.type,

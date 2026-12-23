@@ -20,6 +20,7 @@ const evidence = [...ownEvidence, ...loanEvidence(1, 'Northline Foods'), ...loan
 const response = {
   source: 'uploaded-contract', filename: 'northwind-contract.pdf',
   extracted: { businessName: 'Northwind Demo Logistics', amountCents: 9_500_000, currency: 'USD', identifier: 'FL-004821', exclusiveOwnershipClaim: true },
+  coverage: { status: "complete", compared: 3, total: 8, skipped: 0 },
   comparedWith: Array.from({ length: 8 }, (_, index) => ({ id: `demo-case-${index + 1}`, businessName: `Demo loan ${index + 1}` })),
   applicationId, executionMode: 'live', model: 'synthetic-model',
   tools: [{ name: 'get_application_evidence', status: 'succeeded' }, { name: 'run_collateral_check', status: 'succeeded' }],
@@ -86,6 +87,21 @@ function exclusiveClaims(adapter: FixtureAdapter) {
 }
 
 describe('verified contract uploads', () => {
+  test('rejects incomplete comparisons before changing the portfolio', async () => {
+    const adapter = new FixtureAdapter();
+    const before = portfolio(adapter);
+    await expect(add(adapter, { ...response, coverage: { ...response.coverage, status: 'partial', skipped: 1 } }))
+      .rejects.toThrow(/Incomplete equipment comparisons/);
+    expect(portfolio(adapter)).toEqual(before);
+  });
+
+  test('a configured model is not credited when the explanation fails', async () => {
+    const adapter = new FixtureAdapter();
+    await add(adapter, { ...response, explanationError: 'TIMEOUT' });
+    expect(staff(adapter).investigations[0]?.modelId).toBeNull();
+    expect(staff(adapter).findings).toHaveLength(1);
+  });
+
   test('appear on Applications as a reviewing case with open concerns and a succeeded investigation', async () => {
     const adapter = new FixtureAdapter(); const before = summarizePortfolio(portfolio(adapter));
     expect(before.count).toBe(8);
