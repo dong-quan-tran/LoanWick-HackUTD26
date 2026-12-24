@@ -15,8 +15,10 @@ Run `npm ci` and `npm run dev:web`, then open http://127.0.0.1:5173/verify. Use 
 | Mode | What happens |
 | --- | --- |
 | Local development | **Try a sample verification** runs the synthetic case. File selection checks format and size locally. It cannot verify a selected document. |
-| Built demo | `npm run build:web` creates the UI. Serve it with a same-origin `/api/investigate` proxy to the [worker](apps/worker/README.md) started with `npm run api -w @loanwick/worker` (default port 8787). Selected text PDFs up to 10 MB go to the worker. The sample sends no file. DOCX and scanned PDFs are unsupported here. |
+| Built demo | `npm run build:web` creates the UI. Serve it with a same-origin `/api/investigate` proxy to the [worker](apps/worker/README.md) started with `npm run api -w @loanwick/worker` (default port 8787). The worker accepts text PDFs up to 10 MB. DOCX and scanned PDFs require [separate worker settings](apps/worker/README.md#document-intake). The sample sends no file. |
 | Connected database | `npm run dev:web:live` uses authorized sessions and a separate upload grant and investigation workflow. See the [frontend handoff](docs/FRONTEND.md) for prerequisites. |
+
+Open **Source passages** to check the selected file’s SHA-256 digest, excerpts, locations and extraction methods. If terms disagree, confirm them with the borrower and submit a corrected copy. OCR results always need confirmation.
 
 The built demo checks a synthetic portfolio. Three of eight loans have comparable equipment IDs. A missing ID, unsupported identifier, empty comparison or skipped record requires review. Incomplete uploads stay on the verification screen and are excluded from Applications. A completed comparison only covers eligible records. A live AI explanation appears only when the worker returns one successfully. Rule-based findings remain visible if the explanation fails.
 

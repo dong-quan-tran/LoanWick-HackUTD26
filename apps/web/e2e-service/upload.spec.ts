@@ -70,7 +70,7 @@ test('partial coverage keeps all findings visible and never marks the case clear
   });
   await select(page, 'FL-004821');
   await expect(page.getByText('Skipped equipment records: 1.', { exact: false })).toBeVisible();
-  await expect(page.locator('section[aria-label="Verification results"] details')).toHaveCount(2);
+  await expect(page.locator('section[aria-label="Verification results"] details')).toHaveCount(3);
   await expect(page.getByText(/not added to Applications/)).toBeVisible();
 });
 
@@ -109,4 +109,79 @@ test('a busy worker offers retry without showing fabricated findings', async ({ 
   await expect(page.getByText(/service is busy/)).toBeVisible();
   await expect(page.getByLabel('Verification results')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'New verification' })).toBeEnabled();
+});
+
+async function verifyPdf(page: Page, buffer: Buffer) {
+  await page.route('**/api/investigate', async route => route.fulfill({ response: await route.fetch({ url: api }) }));
+  await page.goto('/verify');
+  await page.getByLabel('Loan contract', { exact: true }).setInputFiles({ name: 'terms.pdf', mimeType: 'application/pdf', buffer });
+  await page.getByRole('button', { name: 'Verify contract', exact: true }).click();
+}
+
+test('shows passages and digest even without a portfolio finding', async ({ page }) => {
+  await verifyPdf(page, makeTextPdf(['Business name: Example Demo', 'identifier: FL-999999', 'amountCents: 300']));
+  await page.getByText('Source passages').click();
+  await expect(page.locator('code').filter({ hasText: /^[a-f0-9]{64}$/ })).toBeVisible();
+  const passage = page.locator('blockquote').filter({ hasText: 'identifier: FL-999999' });
+  await expect(passage).toContainText(/page 1 line 2/i);
+});
+
+test('two serials require confirmation and both original passages remain visible', async ({ page }) => {
+  await verifyPdf(page, makeTextPdf(['identifier: FL-999999', 'identifier: FL-004821']));
+  await expect(page.getByRole('heading', { name: 'Verification incomplete' })).toBeVisible();
+  await expect(page.getByText(/Review required for Equipment ID/)).toBeVisible();
+  await expect(page.getByText('identifier: FL-999999')).toBeVisible();
+  await expect(page.getByText('identifier: FL-004821')).toBeVisible();
+  await expect(page.getByText(/not added to Applications/)).toBeVisible();
+  await expect(page.getByText(/No equipment conflict flagged/)).toHaveCount(0);
+});
+
+test('amount disagreement blocks submission even if the serial is comparable', async ({ page }) => {
+  await verifyPdf(page, makeTextPdf(['identifier: FL-999999', 'amountCents: 200', 'amountCents: 300']));
+  await expect(page.getByText(/Review required for Loan amount/)).toBeVisible();
+  await expect(page.getByText(/3 of 8 synthetic demo loans/)).toBeVisible();
+  await expect(page.getByText(/not added to Applications/)).toBeVisible();
+});
+
+test('a locked PDF gives a recovery step instead of a comparison', async ({ page }) => {
+  const { readFileSync } = await import('node:fs');
+  await verifyPdf(page, readFileSync('../worker/tests/locked.pdf'));
+  await expect(page.getByText(/Upload an unlocked copy/).first()).toBeVisible();
+  await expect(page.getByLabel('Verification results')).toHaveCount(0);
+});
+
+test('a mismatched source digest prevents submission', async ({ page }) => {
+  await page.route('**/api/investigate', async route => {
+    const body = await (await route.fetch({ url: api })).json();
+    body.case.documents[0].sha256 = '0'.repeat(64);
+    await route.fulfill({ json: body });
+  });
+  await select(page, 'FL-999999');
+  await expect(page.getByText(/citations do not match/).first()).toBeVisible();
+  await expect(page.getByLabel('Verification results')).toHaveCount(0);
+});
+
+test('Word support follows the worker setting and cites the original paragraph', async ({ page }) => {
+  await page.route('**/api/investigate', async route => route.fulfill({ response: await route.fetch({ url: api }) }));
+  await page.goto('/verify');
+  await page.getByLabel('Loan contract', { exact: true }).setInputFiles('../worker/tests/schedule.docx');
+  await page.getByRole('button', { name: 'Verify contract', exact: true }).click();
+  if (process.env.LOANWICK_DOCX !== '1') {
+    await expect(page.getByText(/Word processing is disabled/).first()).toBeVisible();
+    return;
+  }
+  await page.getByText('Source passages').click();
+  await expect(page.getByText(/paragraph 2 · Docx/)).toBeVisible();
+});
+
+test('a scan never gets an automatic clearance', async ({ page }) => {
+  const { readFileSync } = await import('node:fs');
+  await verifyPdf(page, readFileSync('../worker/tests/scan.pdf'));
+  if (process.env.LOANWICK_OCR === '1') {
+    await expect(page.getByText(/Review required for OCR transcription/)).toBeVisible();
+    await expect(page.getByText(/page 1 line .*Pdf ocr/).first()).toBeVisible();
+  } else {
+    await expect(page.getByText(/Upload a PDF with selectable text/).first()).toBeVisible();
+  }
+  await expect(page.getByText('Added to Applications for review.')).toHaveCount(0);
 });

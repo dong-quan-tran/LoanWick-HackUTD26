@@ -303,7 +303,7 @@ export class FixtureAdapter implements FrontendAdapter {
       if (this.failure === 'offline') fail('INVALID_STATE', 'Disconnected. Retry the connection before continuing.');
       if (this.user.role !== 'officer') fail('UNAUTHORIZED', 'Only a loan officer can add a verified contract.');
       const upload = VerifiedUploadSchema.safeParse(response).data ?? fail('INVALID_INPUT', 'The verification result could not be added to Applications.');
-      if (upload.coverage.status !== 'complete' || !upload.coverage.compared || upload.coverage.skipped ||
+      if (upload.reviewFields?.length || upload.coverage.status !== 'complete' || !upload.coverage.compared || upload.coverage.skipped ||
           normalizeIdentifier(upload.extracted.identifier).state !== 'valid') {
         fail('INVALID_INPUT', 'Incomplete equipment comparisons cannot be added to Applications.');
       }

@@ -11,7 +11,8 @@ export const VerifiedUploadSchema = z.object({
     compared: z.number().int().nonnegative(), total: z.number().int().nonnegative(), skipped: z.number().int().nonnegative(),
   }),
   applicationId: IdSchema, filename: z.string().min(1).max(200), executionMode: z.enum(['live', 'fixture']), model: z.string().min(1).max(200),
-  extracted: z.object({ businessName: z.string().nullable(), amountCents: CentsSchema.nullable(), currency: z.string().nullable(), identifier: z.string().nullable(), exclusiveOwnershipClaim: z.boolean() }),
+  reviewFields: z.array(z.string().min(1).max(80)).max(20).optional(),
+  extracted: z.object({ businessName: z.string().nullable(), amountCents: CentsSchema.nullable(), currency: z.string().nullable(), identifier: z.string().nullable(), exclusiveOwnershipClaim: z.boolean().nullable() }),
   comparedWith: z.array(z.object({ id: IdSchema, businessName: z.string() })).max(1_000), tools: z.array(z.object({ name: ToolEventSchema.shape.toolName, status: ToolEventSchema.shape.status })).max(100),
   findings: z.array(z.object({
     id: findingShape.deduplicationKey, findingType: findingShape.findingType, severity: findingShape.severity, title: findingShape.title, explanation: findingShape.explanation,
@@ -19,12 +20,12 @@ export const VerifiedUploadSchema = z.object({
   })).max(100),
   case: z.object({
     application: z.object({ id: IdSchema, businessName: ApplicationSchema.shape.businessName }), relatedApplications: z.array(RelatedApplicationSchema).max(1_000),
-    evidence: z.array(EvidenceSchema).max(1_000), documents: z.array(DocumentMetadataSchema.pick({ id: true, applicationId: true, displayFilename: true, version: true })).max(1_000),
+    evidence: z.array(EvidenceSchema).max(1_000), documents: z.array(DocumentMetadataSchema.pick({ id: true, applicationId: true, displayFilename: true, version: true }).extend({ sha256: DocumentMetadataSchema.shape.sha256.optional() })).max(1_000),
   }),
 });
 
 const resultSchema = z.discriminatedUnion('source', [
-  VerifiedUploadSchema.extend({ source: z.literal('uploaded-contract'), sha256: z.string().regex(/^[a-f0-9]{64}$/) }),
+  VerifiedUploadSchema.extend({ source: z.literal('uploaded-contract'), reviewFields: z.array(z.string().min(1).max(80)).max(20), sha256: z.string().regex(/^[a-f0-9]{64}$/) }),
   VerifiedUploadSchema.omit({ filename: true, extracted: true, comparedWith: true }).extend({ source: z.literal('server-demo') }),
 ]);
 
@@ -34,7 +35,7 @@ export function hasLiveExplanation(result: Pick<VerificationResult, 'executionMo
   return result.executionMode === 'live' && !result.explanationError && Boolean(result.assistantSummary?.trim());
 }
 
-// The API key remains on the server. The request sends the selected PDF itself,
+// The API key remains on the server. The request sends the selected contract itself,
 // never the local fixture snapshot or an officer's database session token.
 export async function requestVerification(upload?: { file: File; sha256: string }, signal?: AbortSignal): Promise<VerificationResult> {
   const file = upload?.file;
@@ -46,7 +47,7 @@ export async function requestVerification(upload?: { file: File; sha256: string 
   try {
     const response = await fetch('/api/investigate', {
       method: 'POST',
-      ...(file ? { body: file, headers: { 'content-type': 'application/pdf', 'x-filename': encodeURIComponent(file.name) } } : {}),
+      ...(file ? { body: file, headers: { 'content-type': /\.docx$/i.test(file.name) ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf', 'x-filename': encodeURIComponent(file.name) } } : {}),
       signal: controller.signal,
       credentials: 'omit',
       redirect: 'error',
@@ -69,6 +70,16 @@ export async function requestVerification(upload?: { file: File; sha256: string 
           ? !upload || result.sha256 !== upload.sha256 || result.applicationId !== `upload-${upload.sha256.slice(0, 12)}`
           : !!upload)) {
       throw new Error('The verification result does not match the requested document.');
+    }
+    if (result.source === 'uploaded-contract') {
+      const own = result.case.documents.find(doc => doc.applicationId === result.applicationId);
+      const sources = result.case.evidence.filter(item => item.applicationId === result.applicationId);
+      if (!own || own.sha256 !== result.sha256 || !sources.length ||
+          sources.some(item => item.documentId !== own.id || item.documentVersion !== own.version) ||
+          Object.entries(result.extracted).some(([key, value]) => value !== null &&
+            !sources.some(item => item.fieldName === key && item.extractedValue === String(value)))) {
+        throw new Error('Document citations do not match the selected contract. Retry verification.');
+      }
     }
     const { status, compared, total, skipped } = result.coverage;
     if (compared > total || (result.source === 'uploaded-contract' && total !== result.comparedWith.length) ||

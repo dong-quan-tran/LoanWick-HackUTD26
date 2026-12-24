@@ -69,8 +69,16 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
       filename,
       sha256,
       extracted: uploadedFields(extraction),
+      reviewFields: extraction.reviewFields ?? [],
       comparedWith: seededLoans.map((loan) => ({ id: loan.id, businessName: loan.businessName })),
-      ...(await investigate(snapshot)),
+      ...(extraction.reviewFields?.length ? {
+        applicationId: snapshot.applicationId,
+        executionMode: "fixture",
+        model: "fixture",
+        tools: [],
+        ...presentFindings(snapshot, await databaseFindings(snapshot)),
+        assistantSummary: null,
+      } : await investigate(snapshot)),
     });
   } catch (error) {
     const code = error instanceof WorkerRunError ? error.code : "PROVIDER_ERROR";
@@ -131,7 +139,7 @@ function presentFindings(snapshot: AnalysisSnapshot, findings: DatabaseFindingIn
   const { results } = analysis;
   const sameEvidence = (left: readonly string[], right: readonly string[]) => [...left].sort().join("|") === [...right].sort().join("|");
   const cited = new Set(findings.flatMap((finding) => finding.evidenceIds));
-  const evidence = snapshot.evidence.filter((item) => cited.has(item.id));
+  const evidence = snapshot.evidence.filter((item) => cited.has(item.id) || item.applicationId === snapshot.applicationId);
   const documentIds = new Set(evidence.map((item) => item.documentId));
   const relatedIds = new Set(findings.flatMap((finding) => finding.relatedApplicationIds));
   const target = snapshot.applications.find((application) => application.id === snapshot.applicationId);
@@ -160,7 +168,7 @@ function presentFindings(snapshot: AnalysisSnapshot, findings: DatabaseFindingIn
       evidence,
       documents: snapshot.documents
         .filter((document) => documentIds.has(document.id))
-        .map((document) => ({ id: document.id, applicationId: document.applicationId, displayFilename: document.displayFilename, version: document.version })),
+        .map((document) => ({ id: document.id, applicationId: document.applicationId, displayFilename: document.displayFilename, version: document.version, sha256: document.sha256 })),
     },
   };
 }

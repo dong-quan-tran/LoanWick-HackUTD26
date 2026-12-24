@@ -8,13 +8,13 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 
 ## Progress tracker
 
-**Updated 2026-12-23 · 0 of 8 milestones complete · In review [LW-01](#lw-01--verification-accuracy)**
+**Updated 2026-12-23 · 1 of 8 milestones complete · In review [LW-02](#lw-02--document-intake-and-citations)**
 
 | ID | Deliverable | Depends on | Status | Evidence or next action |
 | --- | --- | --- | --- | --- |
 | LW-00 | Audit and local baseline | — | Done | [Baseline](#baseline) at b7501f7 |
-| LW-01 | Accurate results and explicit demo mode | LW-00 | In review | [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2) · Review checks before merging |
-| LW-02 | Document intake and source citations | LW-01 | Planned | Define supported formats and extraction tests |
+| LW-01 | Accurate results and explicit demo mode | LW-00 | Done | [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2) · Merged at 2825bde |
+| LW-02 | Document intake and source citations | LW-01 | In review | [Review changes](https://github.com/dong-quan-tran/LoanWick-HackUTD26/compare/main...2-document-intake) · [Worker formats](../apps/worker/README.md#document-intake) |
 | LW-03 | Persistent portfolio comparisons | LW-01, LW-02 | Planned | Trace one authorized upload through a saved case |
 | LW-04 | Access controls and document lifecycle | LW-02, LW-03 | Planned | Verify isolation before using any private data |
 | LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Planned | Exercise provider failure and citation checks |
@@ -26,17 +26,15 @@ Use **Planned → Ready → In progress → In review → Done**. Use **Blocked*
 
 ## Session handoff
 
-**2026-12-23 · LW-01 in review.** [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2) targets this fork's `main` from `1-verification-accuracy`. Implementation [0e8f60f](https://github.com/dong-quan-tran/LoanWick-HackUTD26/commit/0e8f60f6a93d7d157648c8ad53d3fc2fb22ce852) adapts the service request handling from 20f1bdd while retaining evidence details, duplicate checks and the separate connected adapter.
+**2026-12-23 · LW-02 in review.** PR #2 merged into fork main at 2825bde. Branch `2-document-intake` adds citations, conflict handling and independent DOCX and OCR settings. Deploy matching worker and web versions together. Older responses lack the required document digest and review list.
 
-**What changed.** The worker reports coverage separately from findings. Three of eight demo loans have comparable equipment IDs. The built demo verifies the file digest and source, shows incomplete checks with next steps, and keeps incomplete submissions out of Applications to avoid a misleading Clear badge. Findings remain visible on the desk. Local samples require an explicit action. Only a successful live explanation receives model credit.
-
-**Local verification.** Reproduced the old false clean result first. All 238 tests passed after the fix (95 shared, 56 web, 56 worker, 23 development browser, 8 built-demo browser). Both builds, type checks, evaluation and seed check passed. Used a temporary Playwright configuration pointing to separately installed Chromium because the bundled browser was unavailable. Replayed the original three PDFs against the fixture worker. Duplicate returned one conflict, unique returned none and missing ID reported zero comparisons. Live NVIDIA, deployed proxy and a connected database remain unverified.
+**Verification.** The root check passed with 95 shared and 56 web tests. Worker type checks and 66 worker tests passed with both optional readers enabled. The production build passed. Playwright ran 23 development cases and 15 built-demo cases using separately installed Chromium. DOCX and scan checks covered enabled and disabled settings. Live NVIDIA, the deployed proxy and the connected database remain unverified.
 
 **Resume here**
 
-1. Check PR #2, review feedback and CI on `dong-quan-tran/LoanWick-HackUTD26`. If still open, resume that branch for fixes. After merge, mark LW-01 Done, advance the total to 1 of 8 and mark LW-02 Ready. Deploy matching worker and web versions together. Older responses lack the required coverage and digest.
-2. Start LW-02 on fresh fork main after reading [AGENTS.md](../AGENTS.md) and [PRODUCT.md](../PRODUCT.md). First document supported formats and add extraction tests for encrypted, mismatched and low-quality documents in [intake.test.ts](../apps/worker/tests/intake.test.ts). Keep OCR and DOCX capabilities separate.
-3. Run the [relevant checks](#verification), update the tracker, replace this handoff with current evidence and the next action, and append a dated change log entry.
+1. Check the LW-02 pull request on this fork. Resolve feedback before merging.
+2. After merge, link the PR, mark LW-02 Done, update the count to 2 of 8 and mark LW-03 Ready.
+3. Trace one authorized synthetic upload through storage and the saved case. Preserve the source hash and review state across reloads. Exercise connected access controls before enabling optional formats there.
 
 **Copy into a new chat**
 
@@ -76,9 +74,9 @@ Before LW-01 the UI could give the same reassuring message for the last two case
 
 ### LW-02 · Document intake and citations
 
-- [ ] Validate type, content, size and readability before processing. Document text PDF support first, then add DOCX and scanned PDF OCR behind separate capability checks.
-- [ ] Keep source hash, page or paragraph, excerpt and extraction method for each field. Route ambiguous serials, amounts and ownership claims to human confirmation.
-- [ ] Test blank, encrypted, corrupt, mismatched and low-quality files alongside valid examples. Show actionable errors for unsupported inputs.
+- [x] Validate type, content, size and readability before processing. Document text PDF support first, then add DOCX and scanned PDF OCR behind separate capability checks.
+- [x] Keep source hash, page or paragraph, excerpt and extraction method for each field. Route ambiguous serials, amounts and ownership claims to human confirmation.
+- [x] Test blank, encrypted, corrupt, mismatched and low-quality files alongside valid examples. Show actionable errors for unsupported inputs.
 
 **Acceptance** — An officer can locate each reported value in the original synthetic document. Unreadable fields remain unknown and cannot silently become a completed check.
 
@@ -158,3 +156,5 @@ Use synthetic data for development and public demos. A match is a review concern
 
 - **2026-12-23** — Established the audit baseline, documented three PDF outcomes and selected LW-01a as the first implementation task.
 - **2026-12-23** — Implemented LW-01a–d and opened [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2). Awaiting review and merge.
+- **2026-12-23** — Confirmed the LW-01 merge and started LW-02 with PDF intake checks and synthetic regression cases.
+- **2026-12-23** — Added LW-02 source passages and independent DOCX and OCR support. Conflicting values require a corrected submission. Browser tests cover both settings.

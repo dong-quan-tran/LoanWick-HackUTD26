@@ -29,9 +29,9 @@ export const EvidenceSchema = z.strictObject({
   id: IdSchema, applicationId: IdSchema, documentId: IdSchema, documentVersion: z.number().int().positive(),
   pageNumber: z.number().int().positive().nullable(), locator: text.nullable(), excerpt: text,
   fieldName: text.nullable(), extractedValue: z.string().max(8_000).nullable(),
-  extractionMethod: z.enum(['structured', 'csv', 'pdf_text', 'manual', 'fixture']), createdAt: UtcTimestampSchema,
+  extractionMethod: z.enum(['structured', 'csv', 'pdf_text', 'pdf_ocr', 'docx', 'manual', 'fixture']), createdAt: UtcTimestampSchema,
 }).superRefine((e, ctx) => {
-  if (e.extractionMethod !== 'pdf_text' && e.pageNumber !== null) ctx.addIssue({ code: 'custom', message: 'Only PDF evidence may use pageNumber', path: ['pageNumber'] });
+  if (e.extractionMethod !== 'pdf_text' && e.extractionMethod !== 'pdf_ocr' && e.pageNumber !== null) ctx.addIssue({ code: 'custom', message: 'Only PDF evidence may use pageNumber', path: ['pageNumber'] });
   if (e.pageNumber === null && e.locator === null) ctx.addIssue({ code: 'custom', message: 'Evidence needs an actual source locator' });
 }) satisfies z.ZodType<D.Evidence>;
 export const EntityRecordSchema = z.strictObject({

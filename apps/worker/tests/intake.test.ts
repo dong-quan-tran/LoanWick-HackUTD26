@@ -160,6 +160,46 @@ describe("authorized intake", () => {
     expect(unread.evidence.some((item) => item.fieldName === "identifier" || item.fieldValue === "false")).toBe(false);
   });
 
+  it("blocks attachment of disputed values while retaining their source rows", async () => {
+    const bytes = Buffer.from("identifier,amountCents\nFL-123,100\nFL-456,200");
+    const result = await upload(root(), bytes, "schedule.csv", "text/csv");
+    expect(result.reviewFields).toEqual(["identifier", "amountCents"]);
+    expect(result.evidence.map(item => item.locator)).toContain("row 3 column identifier");
+    expect(() => prepareAttachment(result, 3)).toThrow(/confirm disputed fields/);
+  });
+
+  it("requests an unlocked copy of a password-protected PDF", async () => {
+    // Synthetic single-page PDF encrypted with PyMuPDF, user password "sample".
+    const bytes = readFileSync(new URL("./locked.pdf", import.meta.url));
+    const result = await upload(root(), bytes, "locked.pdf", "application/pdf");
+    expect(result.extractionStatus).toBe("unsupported");
+    expect(result.failureReason).toMatch(/unlocked/i);
+    expect(result.evidence).toEqual([]);
+    expect(result.unknownFields).toContain("collateral.identifier");
+  });
+
+  it("rejects a PDF signature and media type mismatch in either direction", async () => {
+    const json = Buffer.from('{"businessName":"Synthetic Demo"}');
+    const pdf = makeTextPdf(["Business name: Synthetic Demo"]);
+    for (const result of [
+      await upload(root(), json, "fake.pdf", "application/pdf"),
+      await upload(root(), pdf, "fake.csv", "text/csv"),
+    ]) {
+      expect(result.extractionStatus).toBe("failed");
+      expect(result.failureReason).toMatch(/file type/i);
+      expect(result.evidence).toEqual([]);
+    }
+  });
+
+  it("does not count garbled text without recognizable fields as a successful extraction", async () => {
+    const pdf = makeTextPdf(["SYNTHETIC DEMO DOCUMENT", "B?s!n?ss: ###", "S/N ?????"]);
+    const result = await upload(root(), pdf, "poor.pdf", "application/pdf");
+    expect(result.extractionStatus).toBe("unsupported");
+    expect(result.failureReason).toMatch(/readable/i);
+    expect(result.unknownFields).toContain("collateral.identifier");
+    expect(result.evidence).toEqual([]);
+  });
+
   it("marks a blank PDF unsupported and a broken PDF failed, with no fixture text", async () => {
     const blank = await upload(root(), makeTextPdf([]), "scan.pdf", "application/pdf");
     expect(blank.extractionStatus).toBe("unsupported");
