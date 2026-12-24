@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, realpathSync, statSync, unlinkSyn
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 
 import { WorkerRunError } from "../errors.js";
+import { DOCX, scanPage, wordParagraphs } from "./optional.js";
 import { pdfPageText } from "./pdf-text.js";
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -29,7 +30,7 @@ export type ExtractedEvidence = {
   excerpt: string;
   fieldName: string;
   fieldValue: string;
-  extractionMethod: "structured" | "csv" | "pdf_text";
+  extractionMethod: "structured" | "csv" | "pdf_text" | "docx" | "pdf_ocr";
   locator: string;
   pageNumber?: number;
 };
@@ -67,6 +68,7 @@ export type IngestInput = {
 };
 
 export type StoredUpload = {
+  reviewFields?: string[];
   storageKey: string;
   sha256: string;
   displayFilename: string;
@@ -97,6 +99,7 @@ export type AttachmentRequest = {
 };
 
 export type Extraction = {
+  reviewFields?: string[];
   extractionStatus: ExtractionStatus;
   evidence: ExtractedEvidence[];
   unknownFields: string[];
@@ -136,6 +139,7 @@ export async function ingestAuthorizedUpload(input: IngestInput): Promise<Stored
     extractionStatus: extraction.extractionStatus,
     evidence: extraction.evidence.map((item, index) => ({ ...item, id: evidenceId(storageKey, index) })),
     unknownFields: extraction.unknownFields,
+    ...(extraction.reviewFields?.length ? { reviewFields: extraction.reviewFields } : {}),
     syntheticDemoLabel: extraction.syntheticDemoLabel,
     ...(extraction.failureReason === undefined ? {} : { failureReason: extraction.failureReason }),
   };
@@ -152,6 +156,9 @@ export async function extractContract(contentType: string, bytes: Buffer): Promi
 }
 
 export function prepareAttachment(stored: StoredUpload, currentApplicationRevision: number): AttachmentRequest {
+  if (stored.reviewFields?.length) {
+    throw new WorkerRunError("INVALID_ARGUMENTS", "confirm disputed fields and submit a corrected document before attachment");
+  }
   if (currentApplicationRevision !== stored.applicationRevision) {
     throw new WorkerRunError("STALE_RESULTS", "application revision changed before attachment");
   }
@@ -302,6 +309,7 @@ function publicMeta(stored: StoredUpload) {
     version: stored.version,
     extractionStatus: stored.extractionStatus,
     unknownFields: stored.unknownFields,
+    ...(stored.reviewFields?.length ? { reviewFields: stored.reviewFields } : {}),
     syntheticDemoLabel: stored.syntheticDemoLabel,
     ...(stored.failureReason === undefined ? {} : { failureReason: stored.failureReason }),
     evidence: stored.evidence,
@@ -319,6 +327,20 @@ function readMeta(root: string, storageKey: string): { applicationId: string; sh
 
 async function extractDocument(contentType: string, bytes: Buffer): Promise<Extraction> {
   const media = contentType.split(";", 1)[0]?.trim().toLowerCase();
+  if (media === DOCX) {
+    if (process.env.LOANWICK_DOCX !== "1") {
+      return unsupported("Word processing is disabled. Export a PDF with selectable text.");
+    }
+    try {
+      return extractSections(await wordParagraphs(bytes), "docx");
+    } catch {
+      return unsupported("Could not read this DOCX. Export an unlocked PDF with selectable text.");
+    }
+  }
+  const hasPdfHeader = bytes.subarray(0, 5).equals(Buffer.from("%PDF-"));
+  if ((media === "application/pdf") !== hasPdfHeader) {
+    return failed("File type does not match the document. Check the format and upload again.");
+  }
   if (media === "application/json") {
     return extractJson(bytes);
   }
@@ -445,29 +467,67 @@ function extractCsv(bytes: Buffer): Extraction {
       });
     }
   }
-  return { extractionStatus: "extracted", evidence, unknownFields, syntheticDemoLabel };
+  const reviewFields = [...disputedFields(evidence)];
+  return { extractionStatus: "extracted", evidence, unknownFields, syntheticDemoLabel, reviewFields };
+}
+
+// One uploaded contract describes one application. Keep every occurrence and
+// withhold a disputed value instead of resolving it by document order.
+function disputedFields(evidence: ExtractedEvidence[]): Set<string> {
+  const first = new Map<string, string>();
+  const disputed = new Set<string>();
+  for (const { fieldName, fieldValue } of evidence) {
+    const value = fieldName === "identifier" ? fieldValue.trim().toUpperCase()
+      : fieldName === "amountCents" ? String(Number(fieldValue)) : fieldValue;
+    if (!first.has(fieldName)) first.set(fieldName, value);
+    else if (first.get(fieldName) !== value) disputed.add(fieldName);
+  }
+  return disputed;
+}
+
+function unsupported(failureReason: string): Extraction {
+  return {
+    extractionStatus: "unsupported",
+    evidence: [],
+    unknownFields: [...SCHEMA_PATHS],
+    syntheticDemoLabel: false,
+    failureReason,
+  };
 }
 
 async function extractPdf(bytes: Buffer): Promise<Extraction> {
-  if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-"))) {
-    return failed("malformed PDF");
-  }
   let pages: string[];
   try {
     pages = await pdfPageText(bytes);
-  } catch {
-    return failed("malformed PDF");
+  } catch (error) {
+    if (error instanceof Error && error.name === "PasswordException") {
+      return unsupported("This PDF requires a password. Upload an unlocked copy.");
+    }
+    return failed("Could not read this PDF. Export a new copy and try again.");
   }
-  const text = pages.join("\n").trim();
-  if (text.length === 0) {
-    return {
-      extractionStatus: "unsupported",
-      evidence: [],
-      unknownFields: [...SCHEMA_PATHS],
-      syntheticDemoLabel: false,
-      failureReason: "PDF has no extractable text",
-    };
+  const scanned = new Set<number>();
+  const blank = pages.flatMap((page, index) => page.trim() ? [] : [index]);
+  if (blank.length && process.env.LOANWICK_OCR === "1") {
+    if (blank.length > 5) return unsupported("Upload a searchable PDF or at most five scanned pages.");
+    try {
+      for (const index of blank) {
+        pages[index] = await scanPage(bytes, index + 1);
+        scanned.add(index);
+      }
+    } catch {
+      return unsupported("OCR could not read this scan. Upload a PDF with selectable text.");
+    }
   }
+  if (pages.every((page) => page.trim().length === 0)) {
+    return unsupported("This PDF has no extractable text. Upload a PDF with selectable text.");
+  }
+  return extractSections(pages, "pdf_text", scanned);
+}
+
+function extractSections(pages: string[], method: "pdf_text" | "docx", scanned = new Set<number>()): Extraction {
+  const review = new Set<string>();
+  if (scanned.size) review.add("OCR transcription");
+  if (method === "pdf_text" && pages.some(page => !page.trim())) review.add("unreadable pages");
   const evidence: ExtractedEvidence[] = [];
   const found = new Set<string>();
   let syntheticDemoLabel = false;
@@ -479,9 +539,15 @@ async function extractPdf(bytes: Buffer): Promise<Extraction> {
         syntheticDemoLabel = true;
         return;
       }
-      const labeled = labeledPdfField(trimmed);
+      const labeled = labeledField(trimmed);
       const prose = trimmed.match(/^(.+) claims exclusive ownership of forklift ([A-Za-z0-9-]+)\.?$/);
-      const human = humanPdfFields(trimmed);
+      const human = humanFields(trimmed);
+      if (!human.length && !labeled) {
+        if (/^(Requested loan amount|amountCents):/i.test(trimmed)) review.add("amountCents");
+        if (/^currency:/i.test(trimmed)) review.add("currency");
+        if (/^exclusiveOwnershipClaim:/i.test(trimmed)) review.add("exclusiveOwnershipClaim");
+        if (/^(Equipment serial number|identifier):/i.test(trimmed)) review.add("identifier");
+      }
       const fields = human.length > 0
         ? human
         : labeled === undefined && prose !== null
@@ -492,7 +558,11 @@ async function extractPdf(bytes: Buffer): Promise<Extraction> {
             ]
           : labeled === undefined ? [] : [labeled];
       for (const field of fields) {
-        if (field.value.length === 0 || found.has(field.path) || !page.includes(trimmed)) {
+        if (field.path === "collateral.identifier" && /^(not provided|unknown|unreadable|missing|none|n\/?a)\b/i.test(field.value)) {
+          review.add("identifier");
+          continue;
+        }
+        if (field.value.length === 0) {
           continue;
         }
         found.add(field.path);
@@ -502,22 +572,31 @@ async function extractPdf(bytes: Buffer): Promise<Extraction> {
           excerpt: trimmed,
           fieldName: leaf,
           fieldValue: field.value,
-          extractionMethod: "pdf_text",
-          locator: `page ${pageIndex + 1} line ${lineIndex + 1}`,
-          pageNumber: pageIndex + 1,
+          extractionMethod: scanned.has(pageIndex) ? "pdf_ocr" : method,
+          locator: method === "docx" ? `paragraph ${pageIndex + 1}` : `page ${pageIndex + 1} line ${lineIndex + 1}`,
+          ...(method === "docx" ? {} : { pageNumber: pageIndex + 1 }),
         });
       }
     });
   });
+  if (evidence.length === 0) {
+    return unsupported("No supported fields were found. Upload a readable PDF with labeled contract fields.");
+  }
+  // The verification response allows 1,000 evidence records, including related loans.
+  if (evidence.length > 900 || evidence.some(item => item.excerpt.length > 8000)) {
+    return unsupported("Too many fields or a line is too long. Upload a shorter schedule.");
+  }
+  for (const field of disputedFields(evidence)) review.add(field);
   return {
     extractionStatus: "extracted",
     evidence,
-    unknownFields: SCHEMA_PATHS.filter((path) => !found.has(path)),
+    reviewFields: [...review],
+    unknownFields: SCHEMA_PATHS.filter(path => !found.has(path) || review.has(path.split(".").pop()!)),
     syntheticDemoLabel,
   };
 }
 
-function humanPdfFields(line: string): { path: string; value: string }[] {
+function humanFields(line: string): { path: string; value: string }[] {
   const business = line.match(/^Business name:\s*(.+)$/i);
   if (business?.[1] !== undefined) {
     return [{ path: "businessName", value: business[1].trim() }];
@@ -526,7 +605,7 @@ function humanPdfFields(line: string): { path: string; value: string }[] {
   if (currency?.[1] !== undefined) {
     return [{ path: "currency", value: currency[1] }];
   }
-  const amount = line.match(/^Requested loan amount:\s*([A-Z]{3})\s+([0-9][0-9,]*)\.(\d{2})$/);
+  const amount = line.match(/^Requested loan amount:\s*([A-Z]{3})\s+(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})$/);
   if (amount?.[1] !== undefined && amount[2] !== undefined && amount[3] !== undefined) {
     const cents = centsFromDollars(amount[2], amount[3]);
     return cents === undefined ? [] : [
@@ -536,12 +615,12 @@ function humanPdfFields(line: string): { path: string; value: string }[] {
   }
   const serial = line.match(/^Equipment serial number:\s*(.+)$/i);
   if (serial?.[1] !== undefined) {
-    if (/^not provided\b/i.test(serial[1].trim())) {
-      return [];
-    }
     return [{ path: "collateral.identifier", value: serial[1].trim() }];
   }
-  if (/claims sole and exclusive ownership/i.test(line)) {
+  if (/\b(?:does not claim|disclaims|denies) (?:sole and )?exclusive ownership/i.test(line)) {
+    return [{ path: "collateral.exclusiveOwnershipClaim", value: "false" }];
+  }
+  if (/\bclaims sole and exclusive ownership/i.test(line)) {
     return [{ path: "collateral.exclusiveOwnershipClaim", value: "true" }];
   }
   return [];
@@ -555,10 +634,11 @@ function centsFromDollars(whole: string, fraction: string): string | undefined {
   if (!/^\d+$/.test(digits)) {
     return undefined;
   }
-  return String(BigInt(digits) * 100n + BigInt(fraction));
+  const cents = Number(digits + fraction);
+  return Number.isSafeInteger(cents) ? String(cents) : undefined;
 }
 
-function labeledPdfField(line: string): { path: string; value: string } | undefined {
+function labeledField(line: string): { path: string; value: string } | undefined {
   const match = line.match(/^(businessName|amountCents|currency|address|syntheticRegistrationId|syntheticAccountToken|identifier|exclusiveOwnershipClaim):\s*(\S(?:.*\S)?)$/);
   if (match === null) {
     return undefined;
@@ -568,10 +648,10 @@ function labeledPdfField(line: string): { path: string; value: string } | undefi
   const path = name === "identifier" ? "collateral.identifier"
     : name === "exclusiveOwnershipClaim" ? "collateral.exclusiveOwnershipClaim"
       : name;
-  if (typedCsv(name === "identifier" ? "identifier" : name === "exclusiveOwnershipClaim" ? "exclusiveOwnershipClaim" : name, value) === undefined) {
+  if (typedCsv(name, value) === undefined) {
     return undefined;
   }
-  return { path, value };
+  return { path, value: name === "amountCents" ? String(Number(value)) : value };
 }
 
 function typedField(path: string, value: unknown): string | undefined {

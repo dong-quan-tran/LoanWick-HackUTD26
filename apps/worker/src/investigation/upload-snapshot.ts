@@ -25,7 +25,7 @@ export type UploadedFields = {
   amountCents: number | null;
   currency: string | null;
   identifier: string | null;
-  exclusiveOwnershipClaim: boolean;
+  exclusiveOwnershipClaim: boolean | null;
 };
 
 // The same synthetic cases that seed demo-case-1..8 in the shared database.
@@ -48,14 +48,15 @@ export function loadSeededLoans(repoRoot: string): SeededLoan[] {
 }
 
 export function uploadedFields(extraction: Extraction): UploadedFields {
-  const value = (field: string) => extraction.evidence.find((item) => item.fieldName === field)?.fieldValue ?? null;
+  const value = (field: string) => extraction.reviewFields?.includes(field) ? null : extraction.evidence.find((item) => item.fieldName === field)?.fieldValue ?? null;
   const cents = value("amountCents");
+  const ownership = value("exclusiveOwnershipClaim");
   return {
     businessName: value("businessName"),
     amountCents: cents === null || !/^\d+$/.test(cents) ? null : Number(cents),
     currency: value("currency"),
     identifier: value("identifier"),
-    exclusiveOwnershipClaim: value("exclusiveOwnershipClaim") === "true",
+    exclusiveOwnershipClaim: ownership === null ? null : ownership === "true",
   };
 }
 
@@ -73,7 +74,7 @@ export function uploadSnapshot(input: {
     applicationId,
     documentId,
     documentVersion: 1,
-    pageNumber: item.extractionMethod === "pdf_text" ? item.pageNumber ?? null : null,
+    pageNumber: item.pageNumber ?? null,
     locator: item.locator,
     excerpt: item.excerpt,
     fieldName: item.fieldName,
@@ -150,10 +151,10 @@ export function uploadSnapshot(input: {
           assetType: ASSET_TYPE,
           identifier: fields.identifier,
           description: "Equipment listed in the uploaded contract",
-          exclusiveOwnershipClaim: ownershipEvidence === undefined ? null : true,
+          exclusiveOwnershipClaim: fields.exclusiveOwnershipClaim,
           active: true,
           evidenceIds: [identifierEvidence],
-          ownershipEvidenceIds: ownershipEvidence === undefined ? [] : [ownershipEvidence],
+          ownershipEvidenceIds: fields.exclusiveOwnershipClaim === null || ownershipEvidence === undefined ? [] : [ownershipEvidence],
         }]),
     ...input.loans.flatMap((loan) => loan.identifier === null ? [] : [{
       id: `asset-${loan.id}`,

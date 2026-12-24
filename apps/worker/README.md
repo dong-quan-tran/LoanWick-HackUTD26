@@ -4,6 +4,32 @@ The worker claims an investigation, runs the deterministic collateral and group 
 
 JSON, CSV, and text-PDF intake lives in this package. The public site is unchanged and does not receive `NVIDIA_API_KEY`. Do not put that key in `VITE_*` or the website bundle.
 
+## Document intake
+
+Use synthetic data only. The built verification screen accepts files up to 10 MB. Text PDFs work by default. The worker also accepts JSON and CSV through its extraction API. Authorized uploads must also fit their grant. An empty request to the demo API runs a sample.
+
+A PDF needs the PDF header, a matching media type and selectable text with at least one recognized field. A password prompt requires an unlocked copy. Export damaged documents again. For scans, supply a searchable copy or enable OCR. A browser file check alone cannot establish readability.
+
+A readable field can supply evidence even if the serial is missing. Check the page and excerpt before relying on it. Recognition of a label does not establish the accuracy of its value. The demo API returns HTTP 422 when extraction fails or is unsupported. Authorized intake can retain unsuccessful uploads with their status and no evidence.
+
+The following settings apply to the built demo worker. Both default to off. Set them in the worker process and restart it. Deploy the web app and worker together because upload responses must include source hashes and review fields.
+
+| Setting | Dependencies | Coverage |
+| --- | --- | --- |
+| `LOANWICK_DOCX=1` | Python 3 on PATH and the bundled docx.py helper | UTF-8 Word body paragraphs including table cells, numbered from one. No headers, images or tracked-change resolution. |
+| `LOANWICK_OCR=1` | Poppler pdftoppm and Tesseract with English data on PATH | Up to five pages without selectable text per PDF. OCR is a transcription for human review. It cannot clear an application. |
+
+A PDF page with some selectable text can still contain unreadable images. Compare the cited passages against the original. PDF line numbers refer to extracted text order. The worker recognizes the demo labels and ownership sentences, not arbitrary legal language. Each upload represents a single application. Different serials require review even when the contract may intentionally list several assets.
+
+The worker keeps the original passages when values conflict. It withholds disputed fields, skips the model explanation and still reports deterministic findings for supported values. The officer must obtain a corrected copy and resubmit. There is no manual override. Grant-based intake remains separate and does not accept DOCX.
+
+Run the optional checks from the repository root with the dependencies above installed.
+
+```sh
+LOANWICK_DOCX=1 LOANWICK_OCR=1 npm test -w @loanwick/worker
+LOANWICK_DOCX=1 LOANWICK_OCR=1 npm run test:e2e:service
+```
+
 ## Modes
 
 `AGENT_MODE=fixture` (the default) never calls NVIDIA. Fixture jobs complete with `modelId` omitted.
@@ -45,9 +71,9 @@ Local check: `npm run typecheck --workspace @loanwick/worker` passed, and `npm t
 
 The worker claims one queued job, keeps that claim epoch, and reads only that job's snapshot. Tool events use sequence 1, 2, 3, and so on, status `started`, `succeeded`, or `failed`, summaries of at most 280 characters with no newlines, and `durationMs` of at most 120000. Over-long durations fail the job instead of being clipped. Findings passed to `completeInvestigation` are recomputed with `toDatabaseFindings`. Fixture completion omits `modelId`. Stale inputs call `failInvestigation` and do not complete. The same completion payload may be tried up to three times after a transient transport error, and it is not retried after `STALE_RESULTS` or with refreshed revisions. A claim is not retried. Draft creation happens after accepted finding ids exist. Draft failure leaves the investigation succeeded. The worker does not call `sendClarification` or `decideFinding`.
 
-## Intake
+## Grant-based intake
 
-Supported uploads are JSON, CSV, and text PDFs, at most 10 MB. The grant's application, request, document type, and uploader are authoritative. A caller-supplied role or case id is not. A browser `Origin` that does not match the allowed origin is rejected. A request that sends a cookie must also send the matching CSRF token. Bytes are hashed with SHA-256 and stored under an internal `wk_` plus 32 hex characters. JSON evidence uses `$.field` locators. CSV evidence uses `row N column name`. PDF text comes from `unpdf` 2.1.0 `extractText(bytes, { mergePages: false })`, one string per page. Missing fields stay unknown. Malformed extraction is `failed` with no evidence. A PDF with no extractable text, including a scan, is `unsupported`. No fixture document is substituted.
+Supported uploads are JSON, CSV, and text PDFs, at most 10 MB. The grant's application, request, document type, and uploader are authoritative. A caller-supplied role or case id is not. A browser `Origin` that does not match the allowed origin is rejected. A request that sends a cookie must also send the matching CSRF token. Bytes are hashed with SHA-256 and stored under an internal `wk_` plus 32 hex characters. JSON evidence uses `$.field` locators. CSV evidence uses `row N column name`. PDF text comes from `unpdf` 2.1.0 `extractText(bytes, { mergePages: false })`, one string per page. Missing fields stay unknown. Malformed extraction is `failed` with no evidence. A PDF with no extractable text is `unsupported` by default. Review flags block attachment. No fixture document is substituted.
 
 Worker-local storage is development-only. `cleanupUnattachedUploads` deletes unattached private files older than 24 hours from `WORKER_UPLOAD_DIR`. It does not delete canonical fixtures. If the application revision changes before attachment, attachment is refused.
 

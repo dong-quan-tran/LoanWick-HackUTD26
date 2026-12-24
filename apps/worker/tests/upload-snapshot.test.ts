@@ -70,3 +70,40 @@ describe("equipment comparison coverage", () => {
     expect(analyzeSnapshot(snapshot).results.some(r => r.findingType === "collateral_conflict")).toBe(true);
   });
 });
+
+describe("source reconciliation", () => {
+  async function read(lines: string[]) {
+    const extraction = await extractContract("application/pdf", makeTextPdf(lines));
+    const snapshot = uploadSnapshot({ sha256: "d".repeat(64), filename: "terms.pdf", extraction, loans });
+    return { extraction, snapshot, fields: uploadedFields(extraction) };
+  }
+
+  it("retains both serial citations without choosing either one", async () => {
+    const { extraction, fields, snapshot } = await read(["identifier: FL-004821", "identifier: FL-999999"]);
+    expect(fields.identifier).toBeNull();
+    expect(extraction.reviewFields).toEqual(["identifier"]);
+    expect(extraction.unknownFields).toContain("collateral.identifier");
+    expect(comparisonCoverage(snapshot).compared).toBe(0);
+    expect(snapshot.evidence.filter(e => e.applicationId === snapshot.applicationId).map(e => e.locator))
+      .toEqual(["page 1 line 1", "page 1 line 2"]);
+  });
+
+  it("preserves a supported ID while withholding conflicting amounts and ownership", async () => {
+    const { extraction, fields, snapshot } = await read([
+      "identifier: FL-004821", "identifier: fl-004821", "amountCents: 500", "amountCents: 600",
+      "exclusiveOwnershipClaim: true", "Demo does not claim exclusive ownership of the equipment.",
+    ]);
+    expect(extraction.reviewFields).toEqual(["amountCents", "exclusiveOwnershipClaim"]);
+    expect(fields).toMatchObject({ amountCents: null, identifier: "FL-004821", exclusiveOwnershipClaim: null });
+    expect(snapshot.collateral[0]).toMatchObject({ exclusiveOwnershipClaim: null, ownershipEvidenceIds: [] });
+    expect(analyzeSnapshot(snapshot).results.some(r => r.findingType === "collateral_conflict")).toBe(false);
+  });
+
+  it("preserves a negative claim and refuses an unreadable amount", async () => {
+    const { snapshot, extraction } = await read([
+      "identifier: FL-004821", "exclusiveOwnershipClaim: false", "Requested loan amount: USD 1,2.00",
+    ]);
+    expect(snapshot.collateral[0]?.exclusiveOwnershipClaim).toBe(false);
+    expect(extraction.reviewFields).toEqual(["amountCents"]);
+  });
+});

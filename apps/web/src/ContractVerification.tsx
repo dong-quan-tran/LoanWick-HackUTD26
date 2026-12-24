@@ -202,7 +202,7 @@ function friendlyEvidence(evidence: Evidence, source: ResultDocument | undefined
     if (evidence.extractedValue === 'true') {
       value = 'Sole owner — borrower states they own 100% of this equipment';
     } else if (evidence.extractedValue === 'false') {
-      value = 'Shared or leased — borrower does not claim sole ownership';
+      value = 'Borrower does not claim sole ownership';
     } else {
       value = 'Ownership not stated in the submitted document';
     }
@@ -246,7 +246,7 @@ function FindingDetails({ finding, view, evidence, documents }: { finding: Resul
   const info = friendlyFinding(finding, view);
   const cited = finding.evidenceIds.flatMap(id => evidence.filter(entry => entry.id === id));
   const ordered = [...cited.filter(item => item.applicationId === view?.application.id), ...cited.filter(item => item.applicationId !== view?.application.id)];
-  return <details><summary>{info.title}</summary><p>{info.explanation}</p><p className={styles.muted}>{info.whyItMatters}</p><p className={styles.nextStep}><strong>Suggested next step:</strong> {info.nextStep}</p>{ordered.map(item => { const id = item.id; const shown = friendlyEvidence(item, documents.find(entry => entry.id === item.documentId), view); return <blockquote key={id}><p><strong>{shown.label}:</strong> {shown.value}</p><cite>{shown.citation}</cite></blockquote>; })}</details>;
+  return <details><summary>{info.title}</summary><p>{info.explanation}</p><p className={styles.muted}>{info.whyItMatters}</p><p className={styles.nextStep}><strong>Suggested next step:</strong> {info.nextStep}</p>{ordered.map(item => { const id = item.id; const shown = friendlyEvidence(item, documents.find(entry => entry.id === item.documentId), view); return <blockquote key={id}><p><strong>{shown.label}:</strong> {shown.value}</p><cite>{shown.citation} · {readable(item.extractionMethod)}</cite></blockquote>; })}</details>;
 }
 
 const incompleteReasons = {
@@ -256,23 +256,43 @@ const incompleteReasons = {
   partial: 'Some equipment could not be checked — comparison incomplete',
 };
 
+function sourceLabel(name: string) {
+  const labels: Record<string, string> = {
+    identifier: 'Equipment ID', amountCents: 'Loan amount', exclusiveOwnershipClaim: 'Exclusive ownership',
+    businessName: 'Business name', currency: 'Currency',
+  };
+  return labels[name] ?? (name === 'OCR transcription' ? name : readable(name));
+}
+
 function ServiceResults({ result, failure }: { result: VerificationResult; failure: string }) {
   const { coverage, findings, case: view } = result;
-  const ai = hasLiveExplanation(result);
-  const title = coverage.status !== 'complete' ? incompleteReasons[coverage.status]
+  const ai = !result.reviewFields?.length && hasLiveExplanation(result);
+  const review = result.reviewFields ?? [];
+  const title = review.length ? 'Confirm the source information before continuing' : coverage.status !== 'complete' ? incompleteReasons[coverage.status]
     : findings.length ? `${findings.length} item${findings.length === 1 ? ' needs' : 's need'} review`
     : 'No equipment conflict flagged among the loans checked';
   return <section className={styles.result} aria-label="Verification results">
     {failure && <div className={styles.submissionFailed} role="alert"><Icon name="alert" size={22} /><div><h2>{failure}</h2><p>This is not a fraud verdict.</p></div></div>}
-    <div><Icon name={findings.length || coverage.status !== 'complete' ? 'alert' : 'check'} size={22} /><h2>{title}</h2></div>
-    {coverage.status === 'missing' && <p>Ask the borrower for the equipment ID and submit the updated schedule.</p>}
+    <div><Icon name={review.length || findings.length || coverage.status !== 'complete' ? 'alert' : 'check'} size={22} /><h2>{title}</h2></div>
+    {review.length > 0 && <p role="alert">Review required for {review.map(sourceLabel).join(', ')}. Check the passages below with the borrower and submit a corrected, searchable contract.</p>}
+    {!review.length && coverage.status === 'missing' && <p>Ask the borrower for the equipment ID and submit the updated schedule.</p>}
     {coverage.status === 'unsupported' && <p>Confirm the equipment ID against the original document and provide a readable schedule.</p>}
     {coverage.status === 'empty' && <p>Provide loans with comparable equipment IDs before drawing a conclusion.</p>}
     {coverage.skipped > 0 && <p>Skipped equipment records: {coverage.skipped}. Review their identifiers and supporting evidence.</p>}
     <p>Equipment comparison covered {coverage.compared} of {coverage.total} synthetic demo loans. Verification does not approve a loan.</p>
-    {result.source === 'uploaded-contract' && <p>{result.filename} · {result.extracted.businessName || 'Business unknown'} · Equipment ID: {result.extracted.identifier || 'Missing'}</p>}
+    {result.source === 'uploaded-contract' && <p>{result.filename} · {result.extracted.businessName || 'Business unknown'} · Equipment ID: {result.extracted.identifier || (review.includes('identifier') ? 'Unconfirmed' : 'Missing')}</p>}
     {findings.map(finding => <FindingDetails key={finding.id} finding={finding} view={view} evidence={view.evidence} documents={view.documents} />)}
-    {ai && result.assistantSummary ? <details><summary>AI explanation · {result.model}</summary><SummaryText text={result.assistantSummary} /></details>
+    {result.source === 'uploaded-contract' && <details open={review.length > 0}>
+      <summary>Source passages</summary>
+      <p>{result.filename} · SHA-256 <code>{result.sha256}</code></p>
+      {view.evidence.filter(item => item.applicationId === result.applicationId).map(item =>
+        <blockquote key={item.id}>
+          <strong>{sourceLabel(item.fieldName ?? 'Field')}{review.includes(item.fieldName ?? '') && ' · Confirm value'}</strong>
+          <p>{item.excerpt}</p>
+          <cite>{item.locator} · {readable(item.extractionMethod)}</cite>
+        </blockquote>)}
+    </details>}
+    {review.length ? <p>Resolve the source questions before requesting an explanation.</p> : ai && result.assistantSummary ? <details><summary>AI explanation · {result.model}</summary><SummaryText text={result.assistantSummary} /></details>
       : <p>{result.executionMode === 'fixture' ? 'Demo mode. No live AI was used.' : 'AI explanation unavailable. Showing deterministic checks only.'}</p>}
   </section>;
 }
@@ -329,7 +349,7 @@ export function ContractVerification({ adapter, session }: { adapter: FrontendAd
   const running = busy || job?.status === 'queued' || job?.status === 'running' || (!!documentId && !jobId && document?.extractionStatus === 'pending');
   const failed = !!error || job?.status === 'failed' || job?.status === 'cancelled' || document?.extractionStatus === 'failed' || document?.extractionStatus === 'unsupported';
   const complete = job?.status === 'succeeded' || serviceResult !== null;
-  const incomplete = serviceResult && serviceResult.coverage.status !== 'complete';
+  const incomplete = serviceResult && (serviceResult.reviewFields?.length || serviceResult.coverage.status !== 'complete');
   const heading = submissionFailure ? 'Submission failed' : incomplete ? 'Verification incomplete' : failed ? 'Verification needs attention' : complete ? 'Verification complete' : running ? 'Verifying your contract' : messages.length ? 'Waiting for contract upload' : 'Verify a loan contract';
   const selectedLoanName = applications.find(item => item.application.id === applicationId)?.application.businessName ?? 'Loan application';
   const shortLoanName = selectedLoanName.split(/\s+/).slice(0, 2).join(' ');
@@ -393,14 +413,13 @@ export function ContractVerification({ adapter, session }: { adapter: FrontendAd
       setFileInfo(info); setMessages([{ id: 'file', text: `${info.format} selected: ${info.name}`, detail: `${sizes(info.size)} · File format checked`, state: 'done' }]);
       if (adapter.mode === 'fixture') {
         if (!import.meta.env.PROD) throw new Error('File verification is unavailable in this local demo. Your file was not uploaded. Try a sample verification instead.');
-        if (info.format !== 'PDF') throw new Error('Upload a text PDF. Word documents are not supported by the demo service.');
         pending.current = new AbortController();
-        setMessages(current => [...current, { id: 'intake', text: 'Reading your PDF and checking the demo loans.', state: 'working' }]);
+        setMessages(current => [...current, { id: 'intake', text: 'Reading your contract and checking the demo loans.', state: 'working' }]);
         const body = await requestVerification({ file, sha256: info.sha256 }, pending.current.signal);
         if (generation.current !== activeGeneration) return;
         setServiceResult(body);
         setMessages(current => [...current.filter(item => item.id !== 'intake'), { id: 'intake', text: 'Contract read.', state: 'done' }]);
-        if (body.coverage.status !== 'complete') {
+        if (body.reviewFields?.length || body.coverage.status !== 'complete') {
           setMessages(current => [...current, { id: 'incomplete', text: 'Comparison incomplete. This contract was not added to Applications.', state: 'attention' }]);
           return;
         }
@@ -480,10 +499,10 @@ export function ContractVerification({ adapter, session }: { adapter: FrontendAd
       {connected && !coverActive && <div className={styles.loanToolbar}><label>Loan application<select disabled={running || !!documentId || !!jobId} value={applicationId} onChange={event => { reset(); setApplicationId(event.target.value); }}>{applications.map(item => <option key={item.application.id} value={item.application.id}>{item.application.businessName}</option>)}</select></label><span><Icon name="folder" size={16} />Commercial Facility</span><button onClick={() => adapter.disconnect()}>{adapter.mode === 'fixture' ? 'Pause demo' : 'Sign out'}</button></div>}
       {!connected ? !canConnect ? <section className={styles.connection}><h2>{adapter.mode === 'fixture' ? 'Demo connection paused' : 'Connection unavailable'}</h2><p>{adapter.mode === 'fixture' ? 'Reconnect to continue with the synthetic verification demo.' : session.message ?? 'Retry the authorized connection before continuing.'}</p><button className={styles.primary} onClick={() => adapter.retry()}>Retry connection</button></section> : <section className={styles.connection}><h2>Connect your bank session</h2><p>{session.message ?? 'Use your individually authorized officer session.'}</p><form onSubmit={event => { event.preventDefault(); adapter.connect?.(uri, database, token); }}><label>Database endpoint<input required value={uri} onChange={e => setUri(e.target.value)} /></label><label>Database name<input required value={database} onChange={e => setDatabase(e.target.value)} /></label><label>Individual session token<input required type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value)} /></label><button className={styles.primary} disabled={session.status === 'connecting'}>Connect authorized session</button></form>{session.status === 'disconnected' && <button onClick={() => adapter.retry()}>Retry connection</button>}</section> : <>
         {!jobId && !documentId && !messages.length && <section className={`${styles.upload} ${dragging ? styles.dragging : ''}`} aria-label="Contract upload" onDragOver={e => { e.preventDefault(); if (!running) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); if (e.dataTransfer.files.length > 1) { setError('Select one contract at a time.'); return; } choose(e.dataTransfer.files[0]); }}>
-          <div className={styles.folioComposition} aria-hidden="true"><img src={contractFolio} width={192} height={128} className={styles.illustration} alt="" /></div><h2>{file ? file.name : 'Drop your loan contract here'}</h2><p>{file ? `${sizes(file.size)} · Ready to check` : adapter.mode === 'fixture' && import.meta.env.PROD ? 'Text PDF · Up to 10 MB' : 'PDF or Word document · Up to 10 MB'}</p>
-          <input ref={fileInput} id="contract-file" tabIndex={-1} aria-label="Loan contract" type="file" accept={adapter.mode === 'fixture' && import.meta.env.PROD ? '.pdf,application/pdf' : '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document'} disabled={running} onChange={e => choose(e.target.files?.[0])} className={styles.fileInput} />
+          <div className={styles.folioComposition} aria-hidden="true"><img src={contractFolio} width={192} height={128} className={styles.illustration} alt="" /></div><h2>{file ? file.name : 'Drop your loan contract here'}</h2><p>{file ? `${sizes(file.size)} · Ready to check` : adapter.mode === 'fixture' && import.meta.env.PROD ? 'Text PDF · DOCX and scans when enabled · Up to 10 MB' : 'PDF or Word document · Up to 10 MB'}</p>
+          <input ref={fileInput} id="contract-file" tabIndex={-1} aria-label="Loan contract" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" disabled={running} onChange={e => choose(e.target.files?.[0])} className={styles.fileInput} />
           <div className={styles.actions}>{file ? <><button className={styles.primary} disabled={running || !applicationId || adapter.contractUploadNeedsReconciliation?.(applicationId)} onClick={() => void verify()}>{busy ? 'Checking file…' : 'Verify contract'}<Icon name="arrow" size={17} /></button><button disabled={running} onClick={() => fileInput.current?.click()}>Choose another file</button></> : <button className={styles.primary} disabled={running || !applicationId} onClick={() => fileInput.current?.click()}>Choose contract<Icon name="arrow" size={17} /></button>}</div>
-          {adapter.mode === 'fixture' && <p className={styles.localNote}>{import.meta.env.PROD ? 'Demo workspace. Your PDF is sent to the LoanWick server, read, and compared with the demo loans on file.' : 'Local demo. File verification is unavailable. Use the sample to explore the workflow.'}</p>}
+          {adapter.mode === 'fixture' && <p className={styles.localNote}>{import.meta.env.PROD ? 'Demo workspace. Your contract is sent to the LoanWick server, read, and compared with the demo loans on file.' : 'Local demo. File verification is unavailable. Use the sample to explore the workflow.'}</p>}
         </section>}
         {file && messages.length > 0 && <div className={styles.fileSummary}><Icon name="document" size={22} /><div><strong>{file.name}</strong><small>{fileInfo?.format ?? 'Selected file'} · {sizes(file.size)}</small></div></div>}
         {adapter.contractUploadNeedsReconciliation?.(applicationId) && <div className={styles.reconcile}><p>A previous upload needs confirmation before another file can be sent.</p><button disabled={busy} onClick={() => { setBusy(true); const activeGeneration = generation.current; void adapter.reconcileContractUpload?.(applicationId).then(id => { if (generation.current === activeGeneration) { setDocumentId(id); setError(''); setMessages(current => [...current.filter(item => item.id !== 'intake'), { id: 'intake', text: id ? 'Your contract has been received.' : 'The previous file was not received. You can choose it again.', state: id ? 'done' : 'attention' }]); } }).catch(value => { if (generation.current === activeGeneration) setError(value instanceof Error ? value.message : 'Upload outcome is still unconfirmed.'); }).finally(() => { if (generation.current === activeGeneration) setBusy(false); }); }}>Check previous upload</button></div>}

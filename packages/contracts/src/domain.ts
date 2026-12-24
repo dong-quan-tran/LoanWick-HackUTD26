@@ -35,7 +35,7 @@ export interface Evidence {
   id: string; applicationId: string; documentId: string; documentVersion: number;
   pageNumber: number | null; locator: string | null; excerpt: string;
   fieldName: string | null; extractedValue: string | null;
-  extractionMethod: 'structured' | 'csv' | 'pdf_text' | 'manual' | 'fixture'; createdAt: string;
+  extractionMethod: 'structured' | 'csv' | 'pdf_text' | 'pdf_ocr' | 'docx' | 'manual' | 'fixture'; createdAt: string;
 }
 export interface EntityRecord {
   id: string; applicationId: string; originalName: string; normalizedName: string;
