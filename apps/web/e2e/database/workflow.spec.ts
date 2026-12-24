@@ -167,20 +167,23 @@ test('separate authorized sessions, stored evidence, clarification, stale review
   } finally { await Promise.all(contexts.map(c => c.close())); }
 });
 
-test('officer confirms two uploaded schedules before a reviewer recovers the conflict', async ({ browser }) => {
+test('officer replaces a schedule and reviewer sees the stale conflict before a fresh comparison', async ({ browser }) => {
   const { makeTextPdf } = await import('../../../worker/src/extraction/pdf-text');
   const officer = await browser.newPage({ ignoreHTTPSErrors: true }); // Disposable loopback certificate.
   const reviewer = await browser.newPage();
+  async function selectCase(application: string) {
+    await officer.goto('/verify');
+    await officer.getByLabel('Database endpoint').fill(config.endpoint);
+    await officer.getByLabel('Database name').fill(config.database);
+    await officer.getByLabel('Individual session token').fill(config.sessions.find(s => s.id === 'officer')!.token);
+    await officer.getByRole('button', { name: 'Connect authorized session' }).click();
+    await officer.getByRole('button', { name: 'Enter Verification Desk' }).click({ timeout: 10000 });
+    await officer.getByRole('combobox', { name: 'Loan application', exact: true }).selectOption('db.r.' + application, { timeout: 7000 });
+  }
   try {
     for (const n of [3, 4]) {
       const application = 'demo-case-' + n;
-      await officer.goto('/verify');
-      await officer.getByLabel('Database endpoint').fill(config.endpoint);
-      await officer.getByLabel('Database name').fill(config.database);
-      await officer.getByLabel('Individual session token').fill(config.sessions.find(s => s.id === 'officer')!.token);
-      await officer.getByRole('button', { name: 'Connect authorized session' }).click();
-      await officer.getByRole('button', { name: 'Enter Verification Desk' }).click({ timeout: 10000 });
-      await officer.getByRole('combobox', { name: 'Loan application', exact: true }).selectOption('db.r.' + application, { timeout: 7000 });
+      await selectCase(application);
       if (n === 3) {
         const ambiguous = makeTextPdf(['identifier: LW-3100', 'identifier: LW-3200', 'exclusiveOwnershipClaim: true']);
         await officer.getByLabel('Loan contract', { exact: true }).setInputFiles({ name: 'disputed.pdf', mimeType: 'application/pdf', buffer: ambiguous });
@@ -207,6 +210,31 @@ test('officer confirms two uploaded schedules before a reviewer recovers the con
     await openCase(reviewer, 'demo-case-3');
     await reviewer.getByRole('tab', { name: 'Findings & evidence' }).click();
     await expect(reviewer.getByText(/LW-3100/).first()).toBeVisible();
+    const scope = reviewer.getByLabel('Portfolio comparison');
+    await expect(scope).toContainText('Current comparison');
+    await expect(scope).toContainText('of 7 other applications. Matching equipment IDs on 1 application');
+    const original = await scope.locator('small').innerText();
+    await selectCase('demo-case-4');
+    const correction = makeTextPdf(['identifier: LW-3200', 'exclusiveOwnershipClaim: true']);
+    await officer.getByLabel('Loan contract', { exact: true }).setInputFiles({ name: 'corrected.pdf', mimeType: 'application/pdf', buffer: correction });
+    await officer.getByRole('button', { name: 'Verify contract', exact: true }).click();
+    const confirmation = officer.getByLabel('Collateral confirmation');
+    await expect(confirmation).toContainText('Replace equipment LW-3100 with LW-3200?', { timeout: 15000 });
+    await confirmation.getByRole('button', { name: 'Replace schedule and investigate' }).click();
+    await expect(officer.getByText('Equipment claim saved.')).toBeVisible();
+    await expect(scope).toContainText('Stale comparison');
+    await expect(scope).toContainText(original);
+    await expect(reviewer.getByText('Stale finding')).toBeVisible();
+    await expect(reviewer.getByText(/Historical finding/)).toBeVisible();
+    expect(driver('fail-live', 'demo-case-4')).toContain('"status":"failed"');
+    expect(driver('analyze', 'demo-case-3')).toContain('"findings":0');
+    await expect(scope).toContainText('Current comparison');
+    await expect(scope).toContainText('Matching equipment IDs on 0 applications');
+    await expect(scope).not.toContainText(original);
+    await expect(reviewer.getByText('Stale finding')).toBeVisible();
+    await reviewer.getByRole('tab', { name: 'Activity & audit' }).click();
+    await expect(scope.filter({ hasText: original })).toContainText('Stale comparison');
+    await expect(scope.filter({ hasText: 'Current comparison' })).toHaveCount(1);
   } finally {
     await Promise.all([officer.close(), reviewer.close()]);
   }

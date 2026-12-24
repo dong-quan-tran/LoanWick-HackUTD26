@@ -6,7 +6,7 @@ import {
 } from './domain'
 import { db, findingInputFields, leaseTimers, type InvestigationJob, type WriteContext } from './schema'
 
-import { jobEvidence, matchesRevisions, relatedSources, sourcesMatch, verifiesOwnershipConflict } from './scope'
+import { captureComparison, comparisonId, jobEvidence, matchesRevisions, relatedSources, sourcesMatch, verifiesOwnershipConflict } from './scope'
 
 function jobFor(ctx: WriteContext, jobId: string, organizationId: string) {
   const job = ctx.db.investigationJobs.id.find(jobId)
@@ -92,6 +92,8 @@ export const claimInvestigation = db.reducer({ jobId: t.string(), leaseSeconds: 
   const sources = sourceIds.map(applicationId => ({
     applicationId, revisions: revisions(caseFor(ctx.db, worker, applicationId)),
   }))
+  const version = comparisonId({ id: job.id, claimEpoch: job.claimEpoch + 1 })
+  ctx.db.comparisons.insert(captureComparison(ctx.db, application, version))
   assignLease(ctx, {
     ...job, sources, status: 'running', workerIdentity: ctx.sender, claimEpoch: job.claimEpoch + 1,
     startedAt: job.startedAt ?? ctx.timestamp,

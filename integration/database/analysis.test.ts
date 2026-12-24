@@ -40,7 +40,7 @@ test('shared analysis against a real database', { timeout: 60_000 }, async suite
     });
   }
   const [officer, reviewer, worker] = await Promise.all([
-    connect('officer', ['staff_applications', 'staff_jobs', 'staff_findings', 'staff_documents', 'staff_evidence', 'staff_readiness', 'staff_match_candidates', 'my_upload_grants']),
+    connect('officer', ['staff_applications', 'staff_collateral', 'staff_jobs', 'staff_findings', 'staff_documents', 'staff_evidence', 'staff_readiness', 'staff_match_candidates', 'my_upload_grants']),
     connect('reviewer', ['staff_applications', 'staff_readiness']),
     connect('worker', ['worker_snapshots', 'worker_job_outcomes', 'worker_upload_grants']),
   ]);
@@ -204,12 +204,11 @@ test('shared analysis against a real database', { timeout: 60_000 }, async suite
     const root = mkdtempSync(join(tmpdir(), 'loanwick-upload-'));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const store = createUploadStore(root);
-    const replacements = new Map<string, string>();
     const send = await startUploadTestServer(t, worker, async input => {
       const stored = await store(input);
       assert.deepEqual(readAuthorizedDownload(root, stored.storageKey, input.applicationId), input.bytes);
       assert.throws(() => readAuthorizedDownload(root, stored.storageKey, 'other-application'));
-      return { ...stored, replacesDocumentId: replacements.get(input.authorizedGrant.id) };
+      return stored;
     });
     async function upload(applicationId: string, identifier: string, documentType: string, replaces?: string) {
       const bytes = makeTextPdf(['SYNTHETIC DEMO DOCUMENT', 'Equipment serial number: ' + identifier,
@@ -217,7 +216,6 @@ test('shared analysis against a real database', { timeout: 60_000 }, async suite
       const { secretHash, secret } = await createUploadCapability();
       await officer.reducers.authorizeUpload({ secretHash, applicationId, documentType, workerUserId: 'worker', maxBytes: bytes.length });
       const grant = await eventually(() => [...worker.db.workerUploadGrants.iter()].find(g => g.secretHash === secretHash), 'worker grant');
-      if (replaces) replacements.set(grant.id, replaces);
       const headers = { 'X-Upload-Grant': grant.id, 'X-Upload-Secret': secret, 'X-Application-Id': applicationId,
         'X-Document-Type': documentType, 'Content-Type': 'application/pdf', Origin: 'https://loanwick.test' };
       const response = await send(headers, bytes);
@@ -238,14 +236,22 @@ test('shared analysis against a real database', { timeout: 60_000 }, async suite
       return { doc, evidence };
     }
     async function schedule(applicationId: string, identifier: string, replaces?: string) {
-      const { doc, evidence } = await upload(applicationId, identifier, 'collateral_schedule', replaces);
-      // An officer explicitly confirms the claim. Attaching a document alone cannot do this.
-      await officer.reducers.recordCollateralClaim({ id: 'verified-' + applicationId, applicationId,
-        expectedCollateralRevision: app(applicationId)!.collateralRevision, identifier, normalizedIdentifier: identifier,
-        description: 'Synthetic test equipment', active: true, exclusiveOwnershipClaim: true, evidenceIds: evidence.map(e => e.id) });
+      const { doc } = await upload(applicationId, identifier, 'collateral_schedule', replaces);
+      const input = { applicationId, documentId: doc.id, expectedCollateralRevision: app(applicationId)!.collateralRevision,
+        replacesClaimId: replaces ? 'schedule-' + replaces : undefined };
+      if (replaces) {
+        await assert.rejects(officer.reducers.confirmSchedule({ ...input, replacesClaimId: undefined }), /STALE_REVIEW/);
+        await assert.rejects(officer.reducers.confirmSchedule({ ...input, expectedCollateralRevision: 0 }), /STALE_REVIEW/);
+        assert.ok([...officer.db.staffDocuments.iter()].some(d => d.id === replaces && d.current));
+      }
+      await officer.reducers.confirmSchedule(input);
+      await officer.reducers.confirmSchedule(input);
+      const active = [...officer.db.staffCollateral.iter()].filter(c => c.applicationId === applicationId && c.active);
+      assert.deepEqual(active.map(c => c.identifier), [identifier]);
+      if (replaces) assert.ok([...officer.db.staffDocuments.iter()].some(d => d.id === replaces && !d.current));
       return doc;
     }
-    // Mirror the current browser path before exercising explicit schedule confirmation.
+    // Attaching supporting evidence alone must never establish a claim.
     const supporting = await upload('demo-case-3', 'LW-3100', 'supporting_document');
     const initial = await claim(supporting.doc.applicationId, 'lw03-supporting');
     assert.ok(initial.snapshot.documents.some(d => d.id === supporting.doc.id));
@@ -260,8 +266,12 @@ test('shared analysis against a real database', { timeout: 60_000 }, async suite
     assert.equal(conflicts.length, 1);
     const saved = await finish(run, conflicts);
     assert.equal(saved.status, 'succeeded');
-    const other = await connect('reviewer', ['staff_documents', 'staff_findings', 'staff_evidence']);
+    const other = await connect('reviewer', ['staff_jobs', 'staff_documents', 'staff_findings', 'staff_evidence']);
     const find = () => [...other.db.staffFindings.iter()].find(f => f.id === saved.acceptedFindingIds[0]);
+    const scope = (id: string) => [...other.db.staffJobs.iter()].find(j => j.id === id)?.comparison;
+    const before = scope(run.raw.id);
+    assert.deepEqual(before, { version: run.raw.id + '-' + run.raw.claimEpoch, total: 7, compared: 4,
+      matched: 1, skipped: 0, targetComparable: true, current: true });
     const current = find();
     assert.ok(current?.isCurrent);
     assert.equal(current.type, 'collateral_conflict');
@@ -278,5 +288,20 @@ test('shared analysis against a real database', { timeout: 60_000 }, async suite
     assert.deepEqual(checkCollateralConflicts(rerun.snapshot), []);
     assert.equal((await finish(rerun, [])).status, 'succeeded');
     assert.equal(find()?.isCurrent, false);
+    await eventually(() => scope(rerun.raw.id)?.current === true, 'fresh comparison visible');
+    assert.equal(scope(run.raw.id)?.current, false);
+    assert.equal(scope(run.raw.id)?.matched, 1);
+    assert.equal(scope(rerun.raw.id)?.matched, 0);
+    assert.equal(scope(rerun.raw.id)?.compared, 4);
+    assert.notEqual(scope(rerun.raw.id)?.version, before.version);
+    // A nonmatching case enters the comparable portfolio during the next job.
+    const pending = await claim(first.applicationId, 'lw03-membership');
+    await schedule('demo-case-6', 'LW-3300');
+    assert.equal((await finish(pending, [])).errorCode, 'STALE_RESULTS');
+    await eventually(() => scope(rerun.raw.id)?.current === false, 'prior no-match is stale');
+    const expanded = await claim(first.applicationId, 'lw03-expanded');
+    assert.deepEqual(expanded.raw.sources, []);
+    assert.equal((await finish(expanded, [])).status, 'succeeded');
+    await eventually(() => scope(expanded.raw.id)?.compared === 5, 'added member counted once');
   });
 });

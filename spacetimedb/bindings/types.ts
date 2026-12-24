@@ -110,6 +110,27 @@ export const Collateral = __t.object("Collateral", {
 });
 export type Collateral = __Infer<typeof Collateral>;
 
+export const ComparisonSummary = __t.object("ComparisonSummary", {
+  version: __t.string(),
+  total: __t.u32(),
+  compared: __t.u32(),
+  matched: __t.u32(),
+  skipped: __t.u32(),
+  targetComparable: __t.bool(),
+  current: __t.bool(),
+});
+export type ComparisonSummary = __Infer<typeof ComparisonSummary>;
+
+export const Comparisons = __t.object("Comparisons", {
+  id: __t.string(),
+  targetComparable: __t.bool(),
+  targetSkipped: __t.u32(),
+  get members() {
+    return __t.array(PortfolioMember);
+  },
+});
+export type Comparisons = __Infer<typeof Comparisons>;
+
 export const DemoAdmins = __t.object("DemoAdmins", {
   identity: __t.identity(),
 });
@@ -293,6 +314,9 @@ export const InvestigationJobs = __t.object("InvestigationJobs", {
 export type InvestigationJobs = __Infer<typeof InvestigationJobs>;
 
 export const JobSummary = __t.object("JobSummary", {
+  get comparison() {
+    return __t.option(ComparisonSummary);
+  },
   id: __t.string(),
   applicationId: __t.string(),
   runKey: __t.string(),
@@ -360,6 +384,16 @@ export const PaymentSummary = __t.object("PaymentSummary", {
   createdAt: __t.timestamp(),
 });
 export type PaymentSummary = __Infer<typeof PaymentSummary>;
+
+export const PortfolioMember = __t.object("PortfolioMember", {
+  applicationId: __t.string(),
+  collateralRevision: __t.u32(),
+  active: __t.bool(),
+  comparable: __t.bool(),
+  matched: __t.bool(),
+  skipped: __t.u32(),
+});
+export type PortfolioMember = __Infer<typeof PortfolioMember>;
 
 export const ReleaseReadiness = __t.object("ReleaseReadiness", {
   applicationId: __t.string(),

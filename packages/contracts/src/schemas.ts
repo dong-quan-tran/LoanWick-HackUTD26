@@ -104,7 +104,12 @@ export const PresentedFindingSchema = z.strictObject({
     if (!parsed.success) for (const issue of parsed.error.issues) ctx.addIssue({ code: 'custom', message: issue.message, path: issue.path });
   }
 }) satisfies z.ZodType<D.PresentedFinding>;
-export const StaffInvestigationJobSchema = InvestigationJobSchema.pick({ id: true, applicationId: true, runKey: true, status: true, executionMode: true, modelId: true, startedAt: true, completedAt: true }).extend({ errorCode: z.string().min(1).max(128).nullable(), capturedRevisions: z.array(SourceRevisionSchema).optional(), claimedBy: IdSchema.nullable().optional(), leaseExpiresAt: UtcTimestampSchema.nullable().optional() });
+const comparisonCount = z.number().int().nonnegative();
+const ComparisonSummarySchema = z.strictObject({
+  version: IdSchema, total: comparisonCount, compared: comparisonCount, matched: comparisonCount, skipped: comparisonCount,
+  targetComparable: z.boolean(), current: z.boolean(),
+}).refine(s => s.matched <= s.compared && s.compared <= s.total && (s.targetComparable || !s.compared));
+export const StaffInvestigationJobSchema = InvestigationJobSchema.pick({ id: true, applicationId: true, runKey: true, status: true, executionMode: true, modelId: true, startedAt: true, completedAt: true }).extend({ comparison: ComparisonSummarySchema.optional(), errorCode: z.string().min(1).max(128).nullable(), capturedRevisions: z.array(SourceRevisionSchema).optional(), claimedBy: IdSchema.nullable().optional(), leaseExpiresAt: UtcTimestampSchema.nullable().optional() });
 export const ClarificationRequestSchema = z.strictObject({
   id: IdSchema, applicationId: IdSchema, findingId: IdSchema, borrowerSafeMessage: text, requestedDocumentType: text.nullable(),
   state: z.enum(['draft', 'sent', 'answered', 'closed']), draftedBy: IdSchema, sentBy: IdSchema.nullable(), createdAt: UtcTimestampSchema,

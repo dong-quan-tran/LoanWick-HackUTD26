@@ -10,7 +10,7 @@ An upload adds a document to an existing application. The application ID comes f
 | Authorize and claim | [Upload reducers](../spacetimedb/src/evidence.ts), [HTTPS handler](../spacetimedb/transport/upload.ts) | The database binds the grant to the uploader, worker, application revision, optional request, type, size and expiry. The worker verifies possession of the secret and claims the grant before reading the file. |
 | Stage bytes | [Storage callback](../spacetimedb/transport/upload-store.ts), [worker intake](../apps/worker/src/extraction/intake.ts) | The callback uses the pre-claim scope, reads the declared format and stages the original and metadata under a random private key. It checks the SHA-256 digest and prepares evidence. The browser sends no original filename, so the callback uses the generated document ID and extension. |
 | Commit attachment | [attachDocument](../spacetimedb/src/evidence.ts) | The database rechecks authorization and revision at commit, saves document metadata and evidence, consumes the grant and advances revisions in one transaction. The original stays outside the database. The staff projection excludes the storage key. A failed commit can leave a staged file for cleanup. |
-| Confirm collateral | [recordCollateralClaim](../spacetimedb/src/evidence.ts), [scope](../spacetimedb/src/scope.ts) | An officer must confirm a claim using current evidence and the expected collateral revision. A supported ownership conflict requires collateral schedule evidence. Attaching a supporting document alone creates no claim. |
+| Confirm collateral | [confirmSchedule](../spacetimedb/src/evidence.ts), [scope](../spacetimedb/src/scope.ts) | An officer must confirm a claim using current evidence and the expected collateral revision. A supported ownership conflict requires collateral schedule evidence. Attaching a supporting document alone creates no claim. |
 | Compare and save | [Jobs](../spacetimedb/src/investigations.ts), [worker projections](../spacetimedb/src/views.ts), [analysis adapter](../packages/database-adapter/src/index.ts) | The officer requests a job. The worker claims it, reads the scoped snapshot and completes it with evidence IDs and the claim epoch. The database checks source revisions. Fresh staff subscriptions recover the finding, documents and excerpts. |
 | Correct and rerun | [Source checks](../spacetimedb/src/scope.ts) | Replacing a schedule retires its old claims. A change in source membership or revisions makes the saved finding stale. A new job uses the corrected scope. |
 
@@ -44,10 +44,20 @@ The server listens on 127.0.0.1, using port 9443 unless LOANWICK_UPLOAD_PORT is 
 VITE_UPLOAD_ORIGIN=https://127.0.0.1:9443 VITE_UPLOAD_WORKER_ID=worker VITE_CONTRACT_UPLOAD_ENABLED=true npm run dev:web:live
 ```
 
-Open /verify and sign in as an officer. Select an application without active collateral. Upload a text PDF with an equipment serial number and an explicit ownership statement. Check the excerpts and digest before confirming. The live investigation requires a separate investigation worker. Uploading a file alone does not start it.
+Open /verify and sign in as an officer. Select an application with zero or one active collateral claim. Upload a text PDF with an equipment serial number and an explicit ownership statement. Check the excerpts and digest before confirming. The live investigation requires a separate investigation worker. Uploading a file alone does not start it.
 
 ## Browser coverage and limits
 
 The disposable browser launcher provisions a loopback HTTPS endpoint using OpenSSL. Run `npm run test:e2e:database` with LOANWICK_WEB_DATABASE_SOURCE set to this checkout and the pinned CLI available. The browser test keeps live job failure separate from deterministic analysis. No external model is called.
 
-The desk supports initial claims and retries of the same current document. A different schedule cannot replace an active claim from the desk yet. The database test supplies the replacement target explicitly. Rejected or interrupted uploads may leave staged objects. Do not run cleanup without an authoritative inventory of attached storage keys. Persistence across database restarts and portfolio-wide coverage counts remain unverified.
+## Replacements and portfolio history
+
+The officer reviews the old and new identifiers before confirming a replacement. Confirmation checks the expected revision, previous claim and newer schedule evidence in one transaction. It retires the old document and claim, records the replacement and creates the new claim. Retrying confirmation of the same active document has no additional effect. Multiple active claims require manual review.
+
+Each worker claim records a private snapshot keyed by job and claim epoch. The denominator includes every other application in the organization. The numerator counts active cases with equipment IDs backed by current evidence when the target also has a supported ID. Matching cases count once. A matching ID alone does not establish an ownership conflict. Staff see aggregate coverage and a snapshot version. Workers continue to receive only the related case details needed for analysis.
+
+The browser test compares four of seven other applications. Correcting the matching schedule marks the previous result stale before a new snapshot shows zero matches. The database test then confirms equipment on another case, rejects completion against the earlier scope and verifies five of seven cases are comparable. Publish the matching module and client together. Rerun investigations that predate stored scopes.
+
+## Staging cleanup
+
+Use a separate private directory per database. On startup and hourly the local intake service checks for files at least 24 hours old. It removes a file and its metadata only when the stored key and application match a revoked grant with no attached document. Unknown, claimed, attached and legacy files remain for reconciliation. This does not implement a retention policy for saved originals. Database restart recovery and production deployment remain untested.

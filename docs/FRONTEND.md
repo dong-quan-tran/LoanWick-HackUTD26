@@ -49,20 +49,21 @@ Current captures under repository-root `.impeccable/review/` include `dashboard-
 
 ## Repeatable real database browser check
 
-Use an isolated checkout of Person 4's source-backed test branch at `c4d78e8af25d4343b464fbb1e3f3189169a1b986`, which contains Person 2's `09288eb` database interface. In that checkout, install its dependencies with `npm ci` and `npm ci --prefix spacetimedb`. Keep this frontend checkout on `1-frontend`; no combined branch merge is required. Obtain the official portable SpacetimeDB 2.14.0 CLI and standalone server, with both executables in the same directory, then run from this frontend repository:
+Install dependencies with `npm ci` and `npm ci --prefix spacetimedb` in the same checkout. Use the SpacetimeDB 2.14.0 CLI and standalone server, OpenSSL and Playwright Chromium. Run from the repository root.
 
 ```sh
-export LOANWICK_WEB_DATABASE_SOURCE=/absolute/path/to/isolated-database-checkout
+export LOANWICK_WEB_DATABASE_SOURCE="$PWD"
 export LOANWICK_SPACETIME_CLI=/absolute/path/to/spacetimedb-cli
 npm run test:e2e:database
 ```
 
 On Windows, use the corresponding `.exe` CLI path and environment-variable syntax. `LOANWICK_SPACETIME_SERVER` can select a separately stored standalone executable.
 
-The launcher builds both checkouts' shared packages, creates temporary signing keys and a new in-memory database on a free loopback port, provisions separate synthetic identities, starts the live frontend, runs one multi-session Playwright workflow, and stops its own server. It does not change an existing database/server. Tokens remain in the ignored backend session file and test-process memory; each browser context receives only its role's token. Browser tracing/video/failure screenshots are disabled during credential entry, and launcher output redacts the generated tokens. Successful source/review/release captures contain no credentials.
+The launcher builds the shared packages, creates temporary signing keys and a new in-memory database on a free loopback port, provisions separate synthetic identities, starts the live frontend, runs two multi-session Playwright workflows, and stops its own server. It does not change an existing database/server. Tokens remain in the ignored backend session file and test-process memory; each browser context receives only its role's token. Browser tracing/video/failure screenshots are disabled during credential entry, and launcher output redacts the generated tokens. Successful source/review/release captures contain no credentials.
 
-Executed successfully on macOS arm64 with Node 26.12.0 and CLI/server/SDK 2.14.0. CI is configured to run this check on Node 24/Linux against the same pinned backend commit; that CI result is not claimed here. This check verifies:
+The connected tests run against the database module from this checkout.
 
+- An officer uploads schedules through local HTTPS, corrects disputed evidence and explicitly replaces one schedule. A separate reviewer sees the saved conflict turn stale before rerunning, then verifies the new scope and previous comparison in Activity & audit.
 - Officer/reviewer subscriptions render eight real applications. A separate borrower receives its own sent request; another borrower cannot load that case or request. A fresh borrower login prioritizes applications with sent requests. The own-case selector contains only borrower-authorized summaries, updates pending counts, recovers from an unavailable case, and preserves unsent response text in memory while switching applications. A 390px capture, 1280px capture, and a third automated WCAG AA scan cover that selector; no token or response draft is persisted in web storage.
 - A UI-created live job receives a terminal `MODEL_UNAVAILABLE` result from the test driver and displays failure. No provider call or success is invented.
 - The authenticated worker test driver runs Person 4's actual deterministic checks in **fixture execution mode** and waits for accepted terminal outcomes. Both ownership-conflict documents, stored hashes, versions, excerpts, and exact line locators agree with the published source files and rendered evidence panels. Original-source download remains visibly unavailable.
@@ -70,7 +71,7 @@ Executed successfully on macOS arm64 with Node 26.12.0 and CLI/server/SDK 2.14.0
 - On the clean control case, current reviews permit release; a payment instruction update stales payment/document reviews. A direct reducer call also rejects release. A fresh deterministic investigation and reverified checks permit one simulated release; same-key retry, different-key rejection, and reconnect persistence are checked.
 - Explicit disconnect clears the displayed case and credential form. Web storage contains no session tokens. This is browser integration evidence, not a comprehensive authorization or concurrency audit.
 
-The test-only driver imports Person 4's bridge in Node from the isolated checkout. Neither its worker identity nor its implementation enters the web bundle. This does not prove Person 3's model loop, document transport, extraction, or corrected-document resolution. The ten-test browser suite used for this historical integration check was independent of the database tooling; the current frontend suite has 21 tests.
+The test driver runs the database bridge in Node. Its worker identity stays outside the web bundle. Live model calls and deployed storage remain untested.
 
 ## Fixture demo sequence
 

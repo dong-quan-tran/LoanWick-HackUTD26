@@ -111,6 +111,11 @@ export const attachDocument = db.reducer({
       }
     }
   }
+  if (grant.documentType === 'collateral_schedule' && uploader.role === 'officer' && !grant.requestId && !args.replacesDocumentId) {
+    for (const prior of ctx.db.documents.applicationId.filter(application.id)) {
+      if (prior.type === grant.documentType) version = Math.max(version, prior.version + 1)
+    }
+  }
   if (grant.documentType === 'payment_instructions') {
     for (const prior of ctx.db.documents.applicationId.filter(application.id)) {
       if (prior.type !== 'payment_instructions') continue
@@ -138,6 +143,58 @@ export const attachDocument = db.reducer({
     : grant.documentType === 'payment_instructions' ? 'payment' : 'other'
   changeRevisions(ctx, application, scope)
   audit(ctx, application.id, worker.id, 'document_attached', args.documentId)
+})
+
+// Retire the prior schedule only when the officer confirms the new evidence.
+// A stale browser must never choose which active claim to replace implicitly.
+export const confirmSchedule = db.reducer({
+  applicationId: t.string(), documentId: t.string(), replacesClaimId: t.option(t.string()),
+  expectedCollateralRevision: t.u32(),
+}, (ctx, args) => {
+  const officer = actor(ctx, 'officer')
+  const app = caseFor(ctx.db, officer, args.applicationId)
+  requireEditable(app)
+  const doc = ctx.db.documents.id.find(args.documentId)
+  requireCondition(doc && doc.applicationId === app.id && doc.uploadedBy === officer.id && !doc.requestId &&
+    doc.current && doc.type === 'collateral_schedule' && doc.extractionStatus === 'extracted', 'INVALID_EVIDENCE')
+  const id = 'schedule-' + doc.id
+  requireId(id)
+  const existing = ctx.db.collateral.id.find(id)
+  if (existing) {
+    requireCondition(existing.applicationId === app.id && existing.active && existing.evidenceIds.length > 0 &&
+      existing.evidenceIds.every(key => ctx.db.evidence.id.find(key)?.documentId === doc.id), 'STALE_REVIEW')
+    return
+  }
+  requireCondition(app.collateralRevision === args.expectedCollateralRevision, 'STALE_REVIEW')
+  const evidence = [...ctx.db.evidence.documentId.filter(doc.id)]
+  const serials = evidence.filter(e => e.fieldName === 'identifier')
+  const statements = evidence.filter(e => e.fieldName === 'exclusiveOwnershipClaim')
+  const identifier = serials[0]?.fieldValue?.trim()
+  const ownership = statements[0]?.fieldValue
+  requireCondition(identifier && /^[a-zA-Z0-9][a-zA-Z0-9-]{0,79}$/.test(identifier) &&
+    serials.every(e => e.fieldValue?.trim().toUpperCase() === identifier.toUpperCase()) &&
+    (ownership === 'true' || ownership === 'false') && statements.every(e => e.fieldValue === ownership) &&
+    evidence.every(e => e.documentVersion === doc.version && e.applicationId === app.id), 'INVALID_EVIDENCE')
+  const active = [...ctx.db.collateral.applicationId.filter(app.id)].filter(c => c.active)
+  const prior = active[0]
+  requireCondition(active.length <= 1 && prior?.id === args.replacesClaimId, 'STALE_REVIEW')
+  if (prior) {
+    const oldIds = new Set(validateEvidence(ctx.db, prior.evidenceIds, new Set([app.id])).map(e => e.documentId))
+    requireCondition(oldIds.size === 1, 'INVALID_EVIDENCE')
+    const old = ctx.db.documents.id.find([...oldIds][0])
+    requireCondition(old && old.current && old.type === 'collateral_schedule' && old.id !== doc.id &&
+      old.sha256 !== doc.sha256 && old.version < doc.version, 'INVALID_EVIDENCE')
+    ctx.db.documents.id.update({ ...old, current: false })
+    ctx.db.collateral.id.update({ ...prior, active: false })
+    audit(ctx, app.id, officer.id, 'schedule_replaced', JSON.stringify({ previous: old.id, replacement: doc.id }))
+  }
+  ctx.db.collateral.insert({
+    id, applicationId: app.id, identifier, normalizedIdentifier: identifier.toUpperCase(),
+    description: 'Equipment confirmed from the uploaded schedule', active: true,
+    exclusiveOwnershipClaim: ownership === 'true', evidenceIds: [serials[0].id, statements[0].id],
+  })
+  changeRevisions(ctx, app, 'collateral')
+  audit(ctx, app.id, officer.id, 'collateral_changed', id)
 })
 
 export const recordCollateralClaim = db.reducer({

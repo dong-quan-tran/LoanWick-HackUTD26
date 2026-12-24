@@ -1,3 +1,4 @@
+import { cleanupRevokedUploads } from '../../apps/worker/src/extraction/intake.js'
 import { readFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { DbConnection } from '../bindings'
@@ -22,7 +23,8 @@ async function start() {
   if (!token) throw new Error('Missing local worker session')
   const key = readFileSync(required('LOANWICK_UPLOAD_KEY'))
   const cert = readFileSync(required('LOANWICK_UPLOAD_CERT'))
-  const store = createUploadStore(required('LOANWICK_UPLOAD_DIR'))
+  const root = required('LOANWICK_UPLOAD_DIR')
+  const store = createUploadStore(root)
   const port = Number(process.env.LOANWICK_UPLOAD_PORT ?? 9443)
   const worker = await new Promise<DbConnection>((resolve, reject) => {
     DbConnection.builder().withUri(endpoint.origin).withDatabaseName(config.database).withToken(token)
@@ -30,7 +32,17 @@ async function start() {
         .onError(() => reject(new Error('Worker subscription failed'))).subscribe(['SELECT * FROM worker_upload_grants']))
       .onConnectError(() => reject(new Error('Worker connection failed'))).build()
   })
+  const reconcile = () => {
+    try {
+      cleanupRevokedUploads(root, Date.now(), worker.db.workerUploadGrants.iter())
+    } catch {
+      console.warn('Staging cleanup incomplete. Will retry in one hour.')
+    }
+  }
+  reconcile()
+  const timer = setInterval(reconcile, 60 * 60 * 1000).unref()
   const server = createUploadServer({ key, cert, allowedOrigin: origin.origin }, worker, store)
+  server.once('close', () => clearInterval(timer))
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')
   console.log(`Local intake ready at https://127.0.0.1:${port}/documents/upload`)

@@ -8,14 +8,14 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 
 ## Progress tracker
 
-**Updated 2026-12-23 · 2 of 8 milestones complete · In progress [LW-03](#lw-03--persistent-portfolio-comparisons)**
+**Updated 2026-12-23 · 2 of 8 milestones complete · In review [LW-03](#lw-03--persistent-portfolio-comparisons)**
 
 | ID | Deliverable | Depends on | Status | Evidence or next action |
 | --- | --- | --- | --- | --- |
 | LW-00 | Audit and local baseline | — | Done | [Baseline](#baseline) at b7501f7 |
 | LW-01 | Accurate results and explicit demo mode | LW-00 | Done | [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2) · Merged at 2825bde |
 | LW-02 | Document intake and source citations | LW-01 | Done | [PR #3](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/3) · Merged at 8034c44 |
-| LW-03 | Persistent portfolio comparisons | LW-01, LW-02 | In progress | [Upload trace](AUTHORIZED-UPLOAD.md) · Test corrections in a connected browser |
+| LW-03 | Persistent portfolio comparisons | LW-01, LW-02 | In review | [PR #4](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/4) · [Upload trace](AUTHORIZED-UPLOAD.md) |
 | LW-04 | Access controls and document lifecycle | LW-02, LW-03 | Planned | Verify isolation before using any private data |
 | LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Planned | Exercise provider failure and citation checks |
 | LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | Planned | Test a case from finding to resolution |
@@ -26,15 +26,11 @@ Use **Planned → Ready → In progress → In review → Done**. Use **Blocked*
 
 ## Session handoff
 
-**2026-12-23 · LW-03 in progress.** PR #3 merged at 8034c44. Work on `3-authorized-upload` traces [the connected upload path](AUTHORIZED-UPLOAD.md) through a new reviewer connection. Both local SpacetimeDB 2.14.0 suites passed with 13 policy tests and 10 analysis tests including parent tests.
+**2026-12-23 · LW-03 in review.** PR #4 connects authorized intake, explicit schedule replacement and saved portfolio comparisons. A separate reviewer sees the original conflict go stale before a rerun. Activity & audit retains the previous snapshot. The database tests also change a previously nonmatching case and verify that an in-flight comparison cannot commit against the old scope.
 
 **Resume here**
 
-The local service now accepts text PDFs over HTTPS. Officers subscribe to their upload grants, verify the source passages and confirm the claim before the desk requests an investigation. The connected browser test uses two synthetic cases and a separate reviewer session. It simulates a failed live job and runs deterministic analysis separately.
-
-1. Add explicit replacement of existing schedules to the connected desk. Retain the audit trail and verify stale results before rerunning.
-2. Record comparison scope and snapshot version across the authorized portfolio. Test membership changes and interrupted retries.
-3. Reconcile staged storage against attached records before cleanup. Keep the deployed service, original downloads and live model checks separate from local coverage.
+Review PR #4 and mark LW-03 Done once it lands on the fork. Start LW-04 with access isolation and original-file retention. [The local trace](AUTHORIZED-UPLOAD.md) covers synthetic PDFs, disposable SpacetimeDB and deterministic analysis. Production deployment, original downloads and live provider checks remain separate.
 
 **Copy into a new chat**
 
@@ -82,9 +78,9 @@ Before LW-01 the UI could give the same reassuring message for the last two case
 
 ### LW-03 · Persistent portfolio comparisons
 
-- [ ] Connect authorized upload, document record, worker claim, investigation snapshot and stored findings. Keep seeded portfolios clearly labeled and separate.
-- [ ] Compare against the authorized portfolio, exclude self-matches and record the comparison scope and snapshot version. Handle retries without duplicating applications.
-- [ ] Invalidate stale results when documents, relationships or portfolio membership change. Preserve the previous run for audit.
+- [x] Connect authorized upload, document record, worker claim, investigation snapshot and stored findings. Keep seeded portfolios clearly labeled and separate.
+- [x] Compare against the authorized portfolio, exclude self-matches and record the comparison scope and snapshot version. Handle retries without duplicating applications.
+- [x] Invalidate stale results when documents, relationships or portfolio membership change. Preserve the previous run for audit.
 
 **Acceptance** — Upload two synthetic cases sharing an asset, reload in a second authorized session and recover the conflict with evidence. Correct one case and verify that the old result is marked stale before rerunning.
 
@@ -160,3 +156,4 @@ Use synthetic data for development and public demos. A match is a review concern
 - **2026-12-23** — Added LW-02 source passages and independent DOCX and OCR support. Conflicting values require a corrected submission. Browser tests cover both settings.
 - **2026-12-23** — Merged LW-02 and tested a real HTTPS upload, reviewer reload and correction against disposable SpacetimeDB for LW-03.
 - **2026-12-23** — Connected the local HTTPS worker and officer confirmation screen for initial collateral schedules. Added a second-session reviewer test.
+- **2026-12-23** — Verified schedule replacement, stale results and portfolio history in Chromium for PR #4.

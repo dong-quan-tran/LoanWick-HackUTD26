@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, realpathSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
@@ -146,7 +147,7 @@ export async function ingestAuthorizedUpload(input: IngestInput): Promise<Stored
   const dataPath = resolveInside(input.root, storageKey);
   const metaPath = resolveInside(input.root, `${storageKey}.meta.json`);
   writeFileSync(dataPath, input.bytes, { flag: "wx", mode: 0o600 });
-  writeFileSync(metaPath, JSON.stringify(publicMeta(stored)), { flag: "wx", mode: 0o600 });
+  writeFileSync(metaPath, JSON.stringify({ ...publicMeta(stored), grantId: input.grant.id }), { flag: "wx", mode: 0o600 });
   return stored;
 }
 
@@ -199,18 +200,45 @@ export function cleanupUnattachedUploads(
   attachedKeys: ReadonlySet<string>,
   maxAgeMs = UNATTACHED_MAX_AGE_MS,
 ): string[] {
+  return cleanupUploads(root, nowMs, name => !attachedKeys.has(name), maxAgeMs);
+}
+
+// A missing grant may mean the subscription is incomplete. Only explicit revocation
+// proves a staged upload can no longer attach.
+export function cleanupRevokedUploads(
+  root: string,
+  nowMs: number,
+  grants: Iterable<{ id: string; applicationId: string; status: string; attachedDocumentId?: string | undefined }>,
+): string[] {
+  const revoked = new Map<string, string>();
+  for (const grant of grants) {
+    if (grant.status === "revoked" && grant.attachedDocumentId === undefined) revoked.set(grant.id, grant.applicationId);
+  }
+  if (!revoked.size || !existsSync(root)) return [];
+  return cleanupUploads(root, nowMs, name => {
+    try {
+      const meta = JSON.parse(readFileSync(resolveInside(root, name + ".meta.json"), "utf8"));
+      return meta.storageKey === name && typeof meta.applicationId === "string" &&
+        revoked.get(meta.grantId) === meta.applicationId;
+    } catch {
+      return false;
+    }
+  }, UNATTACHED_MAX_AGE_MS);
+}
+
+function cleanupUploads(root: string, nowMs: number, canRemove: (name: string) => boolean, maxAgeMs: number) {
   if (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 1) {
     throw new WorkerRunError("INVALID_ARGUMENTS", "cleanup age bound must be a positive integer");
   }
   assertPrivateRoot(root);
   const removed: string[] = [];
   for (const name of readdirSync(root)) {
-    if (!STORAGE_KEY.test(name) || attachedKeys.has(name)) {
+    if (!STORAGE_KEY.test(name)) {
       continue;
     }
     const dataPath = resolveInside(root, name);
     const info = statSync(dataPath);
-    if (!info.isFile() || nowMs - info.mtimeMs < maxAgeMs) {
+    if (!info.isFile() || nowMs - info.mtimeMs < maxAgeMs || !canRemove(name)) {
       continue;
     }
     unlinkSync(dataPath);

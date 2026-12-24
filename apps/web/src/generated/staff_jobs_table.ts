@@ -11,10 +11,14 @@ import {
 } from "spacetimedb";
 import {
   RevisionVector,
+  ComparisonSummary,
 } from "./types";
 
 
 export default __t.row({
+  get comparison() {
+    return __t.option(ComparisonSummary);
+  },
   id: __t.string().primaryKey(),
   applicationId: __t.string().name("application_id"),
   runKey: __t.string().name("run_key"),
