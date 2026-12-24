@@ -324,7 +324,7 @@ export function ContractVerification({ adapter, session }: { adapter: FrontendAd
   const [database, setDatabase] = useState(import.meta.env.VITE_SPACETIMEDB_DATABASE ?? '');
   const [token, setToken] = useState('');
   const pending = useRef<AbortController | null>(null);
-  const generation = useRef(0); const requestedDocument = useRef<string | null>(null); const fileInput = useRef<HTMLInputElement>(null); const menu = useRef<HTMLDetailsElement>(null);
+  const generation = useRef(0); const fileInput = useRef<HTMLInputElement>(null); const menu = useRef<HTMLDetailsElement>(null);
   const connected = session.status === 'connected' && session.user?.role === 'officer';
   const canConnect = adapter.mode === 'live' && typeof adapter.connect === 'function';
   useEffect(() => () => { pending.current?.abort(); generation.current++; }, []);
@@ -350,7 +350,8 @@ export function ContractVerification({ adapter, session }: { adapter: FrontendAd
   const failed = !!error || job?.status === 'failed' || job?.status === 'cancelled' || document?.extractionStatus === 'failed' || document?.extractionStatus === 'unsupported';
   const complete = job?.status === 'succeeded' || serviceResult !== null;
   const incomplete = serviceResult && (serviceResult.reviewFields?.length || serviceResult.coverage.status !== 'complete');
-  const heading = submissionFailure ? 'Submission failed' : incomplete ? 'Verification incomplete' : failed ? 'Verification needs attention' : complete ? 'Verification complete' : running ? 'Verifying your contract' : messages.length ? 'Waiting for contract upload' : 'Verify a loan contract';
+  const awaitingConfirmation = adapter.mode === 'live' && document?.extractionStatus === 'succeeded' && !jobId;
+  const heading = awaitingConfirmation ? 'Review the collateral schedule' : submissionFailure ? 'Submission failed' : incomplete ? 'Verification incomplete' : failed ? 'Verification needs attention' : complete ? 'Verification complete' : running ? 'Verifying your contract' : messages.length ? 'Waiting for contract upload' : 'Verify a loan contract';
   const selectedLoanName = applications.find(item => item.application.id === applicationId)?.application.businessName ?? 'Loan application';
   const shortLoanName = selectedLoanName.split(/\s+/).slice(0, 2).join(' ');
   const coverActive = !hasEnteredDesk && connected && !file && !messages.length && !jobId && !documentId && !running && !failed && !complete;
@@ -391,14 +392,29 @@ export function ContractVerification({ adapter, session }: { adapter: FrontendAd
     }
     return generation.current === activeGeneration;
   }
-  useEffect(() => {
-    if (!documentId || !document || jobId || requestedDocument.current === documentId || document.extractionStatus !== 'succeeded') return;
-    requestedDocument.current = documentId; const activeGeneration = generation.current; setBusy(true);
-    void startInvestigation(false, activeGeneration).catch(value => { if (generation.current === activeGeneration) setError(value instanceof Error ? value.message : 'Verification could not start.'); }).finally(() => { if (generation.current === activeGeneration) setBusy(false); });
-  }, [documentId, document?.extractionStatus, jobId]);
+  const passages = view?.evidence.filter(item => item.applicationId === applicationId && item.documentId === documentId) ?? [];
+  const hasClaim = passages.some(item => item.fieldName === 'identifier') &&
+    passages.some(item => item.fieldName === 'exclusiveOwnershipClaim');
+  async function confirmSchedule() {
+    if (!view || !documentId || !adapter.confirmSchedule || busy || !hasClaim) return;
+    const activeGeneration = generation.current;
+    setBusy(true);
+    setError('');
+    try {
+      await adapter.confirmSchedule(applicationId, documentId, view.application.collateralRevision);
+      if (generation.current !== activeGeneration) return;
+      setMessages(current => [...current.filter(item => item.id !== 'confirmed'),
+        { id: 'confirmed', text: 'Equipment claim saved.', state: 'done' }]);
+      await startInvestigation(false, activeGeneration);
+    } catch (value) {
+      if (generation.current === activeGeneration) setError(value instanceof Error ? value.message : 'Could not confirm this schedule.');
+    } finally {
+      if (generation.current === activeGeneration) setBusy(false);
+    }
+  }
 
   function reset() {
-    pending.current?.abort(); generation.current++; requestedDocument.current = null; setFile(null); setFileInfo(null); setMessages([]); setJobId(null); setDocumentId(null); setSample(false); setError(''); setSubmissionFailure(''); setBusy(false); setServiceResult(null); if (fileInput.current) fileInput.current.value = '';
+    pending.current?.abort(); generation.current++; setFile(null); setFileInfo(null); setMessages([]); setJobId(null); setDocumentId(null); setSample(false); setError(''); setSubmissionFailure(''); setBusy(false); setServiceResult(null); if (fileInput.current) fileInput.current.value = '';
   }
   function choose(selected: File | undefined) {
     if (!selected || running) return;
@@ -430,6 +446,7 @@ export function ContractVerification({ adapter, session }: { adapter: FrontendAd
         else setError(added.error.message);
         return;
       }
+      if (info.format !== 'PDF') throw new Error('Connected intake requires a text PDF.');
       if (!adapter.uploadContract) {
         setMessages(current => [...current, { id: 'intake', text: 'The contract upload service is not connected yet.', detail: 'Your file has not been uploaded. Please contact your support team to connect the upload service.', state: 'attention' }]);
         return;
@@ -499,7 +516,7 @@ export function ContractVerification({ adapter, session }: { adapter: FrontendAd
       {connected && !coverActive && <div className={styles.loanToolbar}><label>Loan application<select disabled={running || !!documentId || !!jobId} value={applicationId} onChange={event => { reset(); setApplicationId(event.target.value); }}>{applications.map(item => <option key={item.application.id} value={item.application.id}>{item.application.businessName}</option>)}</select></label><span><Icon name="folder" size={16} />Commercial Facility</span><button onClick={() => adapter.disconnect()}>{adapter.mode === 'fixture' ? 'Pause demo' : 'Sign out'}</button></div>}
       {!connected ? !canConnect ? <section className={styles.connection}><h2>{adapter.mode === 'fixture' ? 'Demo connection paused' : 'Connection unavailable'}</h2><p>{adapter.mode === 'fixture' ? 'Reconnect to continue with the synthetic verification demo.' : session.message ?? 'Retry the authorized connection before continuing.'}</p><button className={styles.primary} onClick={() => adapter.retry()}>Retry connection</button></section> : <section className={styles.connection}><h2>Connect your bank session</h2><p>{session.message ?? 'Use your individually authorized officer session.'}</p><form onSubmit={event => { event.preventDefault(); adapter.connect?.(uri, database, token); }}><label>Database endpoint<input required value={uri} onChange={e => setUri(e.target.value)} /></label><label>Database name<input required value={database} onChange={e => setDatabase(e.target.value)} /></label><label>Individual session token<input required type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value)} /></label><button className={styles.primary} disabled={session.status === 'connecting'}>Connect authorized session</button></form>{session.status === 'disconnected' && <button onClick={() => adapter.retry()}>Retry connection</button>}</section> : <>
         {!jobId && !documentId && !messages.length && <section className={`${styles.upload} ${dragging ? styles.dragging : ''}`} aria-label="Contract upload" onDragOver={e => { e.preventDefault(); if (!running) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={e => { e.preventDefault(); setDragging(false); if (e.dataTransfer.files.length > 1) { setError('Select one contract at a time.'); return; } choose(e.dataTransfer.files[0]); }}>
-          <div className={styles.folioComposition} aria-hidden="true"><img src={contractFolio} width={192} height={128} className={styles.illustration} alt="" /></div><h2>{file ? file.name : 'Drop your loan contract here'}</h2><p>{file ? `${sizes(file.size)} · Ready to check` : adapter.mode === 'fixture' && import.meta.env.PROD ? 'Text PDF · DOCX and scans when enabled · Up to 10 MB' : 'PDF or Word document · Up to 10 MB'}</p>
+          <div className={styles.folioComposition} aria-hidden="true"><img src={contractFolio} width={192} height={128} className={styles.illustration} alt="" /></div><h2>{file ? file.name : 'Drop your loan contract here'}</h2><p>{file ? `${sizes(file.size)} · Ready to check` : adapter.mode === 'fixture' && import.meta.env.PROD ? 'Text PDF · DOCX and scans when enabled · Up to 10 MB' : adapter.mode === 'live' ? 'New collateral schedule · Text PDF up to 10 MB' : 'PDF or Word document · Up to 10 MB'}</p>
           <input ref={fileInput} id="contract-file" tabIndex={-1} aria-label="Loan contract" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" disabled={running} onChange={e => choose(e.target.files?.[0])} className={styles.fileInput} />
           <div className={styles.actions}>{file ? <><button className={styles.primary} disabled={running || !applicationId || adapter.contractUploadNeedsReconciliation?.(applicationId)} onClick={() => void verify()}>{busy ? 'Checking file…' : 'Verify contract'}<Icon name="arrow" size={17} /></button><button disabled={running} onClick={() => fileInput.current?.click()}>Choose another file</button></> : <button className={styles.primary} disabled={running || !applicationId} onClick={() => fileInput.current?.click()}>Choose contract<Icon name="arrow" size={17} /></button>}</div>
           {adapter.mode === 'fixture' && <p className={styles.localNote}>{import.meta.env.PROD ? 'Demo workspace. Your contract is sent to the LoanWick server, read, and compared with the demo loans on file.' : 'Local demo. File verification is unavailable. Use the sample to explore the workflow.'}</p>}
@@ -507,6 +524,15 @@ export function ContractVerification({ adapter, session }: { adapter: FrontendAd
         {file && messages.length > 0 && <div className={styles.fileSummary}><Icon name="document" size={22} /><div><strong>{file.name}</strong><small>{fileInfo?.format ?? 'Selected file'} · {sizes(file.size)}</small></div></div>}
         {adapter.contractUploadNeedsReconciliation?.(applicationId) && <div className={styles.reconcile}><p>A previous upload needs confirmation before another file can be sent.</p><button disabled={busy} onClick={() => { setBusy(true); const activeGeneration = generation.current; void adapter.reconcileContractUpload?.(applicationId).then(id => { if (generation.current === activeGeneration) { setDocumentId(id); setError(''); setMessages(current => [...current.filter(item => item.id !== 'intake'), { id: 'intake', text: id ? 'Your contract has been received.' : 'The previous file was not received. You can choose it again.', state: id ? 'done' : 'attention' }]); } }).catch(value => { if (generation.current === activeGeneration) setError(value instanceof Error ? value.message : 'Upload outcome is still unconfirmed.'); }).finally(() => { if (generation.current === activeGeneration) setBusy(false); }); }}>Check previous upload</button></div>}
         {stream.length > 0 && <section className={styles.pipeline} aria-label="Verification progress"><div className={styles.pipelineHeading}><h2>Verification updates</h2><span>{sample ? 'Sample run' : adapter.mode === 'live' ? 'Connected workspace' : 'Sample workspace'}</span></div><div role="log" aria-live="polite" aria-relevant="additions text" aria-label="Verification messages"><ol className={styles.messages}>{stream.map(item => <li key={item.id}><span className={`${styles.messageIcon} ${styles[item.state]}`}><Icon name={item.state === 'done' ? 'check' : item.state === 'attention' ? 'alert' : 'clock'} size={17} /></span><div><p>{item.text}</p>{item.detail && <small>{item.detail}</small>}</div></li>)}</ol></div></section>}
+        {awaitingConfirmation && document && <section className={styles.result} aria-label="Collateral confirmation">
+          <h2>{selectedLoanName}</h2>
+          <p>Compare the equipment ID and ownership statement with the signed schedule. Confirmation saves the claim to this application and requests an investigation.</p>
+          <p>SHA-256 <code>{document.sha256}</code></p>
+          {passages.map(item => <blockquote key={item.id}><strong>{sourceLabel(item.fieldName ?? 'Field')}</strong>
+            <p>{item.excerpt}</p><cite>{item.locator} · {readable(item.extractionMethod)}</cite></blockquote>)}
+          {hasClaim ? <button className={styles.primary} disabled={busy} onClick={() => void confirmSchedule()}>Confirm equipment and investigate</button>
+            : <p role="alert">Upload a corrected schedule with the equipment ID and an explicit ownership statement. No claim was recorded.</p>}
+        </section>}
         {serviceResult && <ServiceResults result={serviceResult} failure={submissionFailure} />}
         {busy && adapter.mode === 'fixture' && import.meta.env.PROD && !serviceResult && <button className={styles.newRun} onClick={reset}>Cancel verification</button>}
         {complete && !serviceResult && <section className={styles.result}><div><Icon name={currentFindings.length ? 'alert' : 'check'} size={22} /><h2>{currentFindings.length ? `${currentFindings.length} item${currentFindings.length === 1 ? ' needs' : 's need'} review` : 'No concerns returned by these checks'}</h2></div><p>{sample ? 'These are results from the synthetic sample case.' : 'Review the supporting evidence before making a decision.'} Verification does not approve a loan.</p>{currentFindings.map(finding => <FindingDetails key={finding.id} finding={finding} view={view} evidence={view?.evidence ?? []} documents={view?.documents ?? []} />)}</section>}

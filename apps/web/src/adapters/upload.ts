@@ -45,11 +45,13 @@ export async function uploadWithCapability(input: {
     'X-Application-Id': input.applicationId, 'X-Document-Type': input.documentType,
   });
   if (input.requestId) headers.set('X-Request-Id', input.requestId);
+  let reviewRequired = false;
   try {
     const signals = [AbortSignal.timeout(30_000), ...(input.signal ? [input.signal] : [])];
     const response = await (input.fetcher ?? fetch)(new URL('/documents/upload', origin), {
       method: 'POST', credentials: 'omit', redirect: 'error', headers, body: file, signal: AbortSignal.any(signals),
     });
+    reviewRequired = response.status === 422;
     if (!response.ok) throw new Error('The document service did not accept this upload.');
     const receipt: unknown = await response.json();
     const documentId = receipt && typeof receipt === 'object' && 'documentId' in receipt ? receipt.documentId : null;
@@ -60,6 +62,7 @@ export async function uploadWithCapability(input: {
     // A lost HTTPS response may still have committed. Revoke or reconcile; never replay bytes blindly.
     const attached = await reconcileUploadGrant(port, grant);
     if (attached) return attached;
+    if (reviewRequired) throw new Error('Check for conflicting or unreadable fields and upload a corrected, shorter document. No document was attached.');
     throw new Error('The upload was not attached and its capability was revoked. Check the connection, then select the document again.');
   }
 }

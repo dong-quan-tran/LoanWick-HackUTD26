@@ -1,3 +1,4 @@
+import { normalizeIdentifier } from '@loanwick/analysis';
 import { ApplicationSchema, BorrowerCaseViewSchema, DemoReleaseSchema, DomainErrorSchema, StaffCaseViewSchema, UserSchema } from '@loanwick/contracts';
 import { CHECK_TYPES } from '@loanwick/contracts/domain';
 import type { CaseAdapter, DomainError, OperationResult, PolicyReadiness, User } from '@loanwick/contracts/domain';
@@ -80,7 +81,7 @@ export class LiveAdapter implements FrontendAdapter {
               }
             };
             connection.db.myUser.onDelete(identityChanged); connection.db.myUser.onUpdate(identityChanged);
-            const tables = user.role === 'borrower' ? BORROWER_TABLES : STAFF_TABLES;
+            const tables = user.role === 'borrower' ? BORROWER_TABLES : user.role === 'officer' ? [...STAFF_TABLES, 'my_upload_grants'] : STAFF_TABLES;
             // Subscribe to permitted server projections only; never to private tables.
             for (const table of Object.values(connection.db)) {
               table.onInsert(() => this.emit()); table.onDelete(() => this.emit()); table.onUpdate(() => this.emit());
@@ -261,6 +262,43 @@ export class LiveAdapter implements FrontendAdapter {
     }
     this.pendingUploads.delete(key); this.emit(); return attached;
   }
+  async confirmSchedule(applicationId: string, documentId: string, revision: number) {
+    const actor = this.user(['officer']);
+    const db = this.db().db;
+    const rawApp = nativeId(applicationId);
+    const doc = rows(db.staffDocuments).find(d => d.id === nativeId(documentId) && d.applicationId === rawApp &&
+      d.type === 'collateral_schedule' && d.current && d.uploadedBy === nativeId(actor.id) && !d.requestId && d.extractionStatus === 'extracted');
+    if (!doc || rows(db.staffApplications).find(a => a.id === rawApp)?.collateralRevision !== revision) {
+      throw new Error('The schedule changed. Reload the case before confirming.');
+    }
+    const evidence = rows(db.staffEvidence).filter(e => e.documentId === doc.id && e.documentVersion === doc.version && e.applicationId === rawApp);
+    const ids = evidence.filter(e => e.fieldName === 'identifier');
+    const claims = evidence.filter(e => e.fieldName === 'exclusiveOwnershipClaim');
+    const identifier = ids[0]?.fieldValue;
+    const value = normalizeIdentifier(identifier);
+    const ownership = claims[0]?.fieldValue;
+    if (!identifier || value.state !== 'valid' || ids.some(e => e.fieldValue?.trim().toUpperCase() !== value.normalized) ||
+        (ownership !== 'true' && ownership !== 'false') || claims.some(e => e.fieldValue !== ownership)) {
+      throw new Error('Provide a schedule with one clear equipment ID and an explicit ownership statement.');
+    }
+    const id = 'schedule-' + doc.id;
+    const existing = rows(db.staffCollateral).find(c => c.id === id);
+    if (existing) {
+      if (existing.active && existing.applicationId === rawApp && existing.identifier === identifier &&
+          existing.exclusiveOwnershipClaim === (ownership === 'true') && existing.evidenceIds.includes(ids[0]!.id) &&
+          existing.evidenceIds.includes(claims[0]!.id)) return;
+      throw new Error('This schedule has already been revised. Review the current case.');
+    }
+    if (rows(db.staffCollateral).some(c => c.applicationId === rawApp && c.active)) {
+      throw new Error('This case already has active collateral. Review the existing claim before adding a schedule.');
+    }
+    const saved = await this.operation(crypto.randomUUID(), () => this.db().reducers.recordCollateralClaim({
+      id, applicationId: rawApp, expectedCollateralRevision: revision, identifier, normalizedIdentifier: value.normalized,
+      description: 'Equipment confirmed from the uploaded schedule', active: true,
+      exclusiveOwnershipClaim: ownership === 'true', evidenceIds: [ids[0]!.id, claims[0]!.id],
+    }), () => rows(db.staffCollateral).find(c => c.id === id && c.applicationId === rawApp && c.active));
+    if (!saved.ok) throw new Error(saved.error.message);
+  }
   private async uploadOfficerContract(applicationId: string, file: File, origin: string, workerUserId: string) {
     const actor = this.user(['officer']); const generation = this.generation; const rawApp = nativeId(applicationId); const key = this.contractUploadKey(applicationId);
     const guard = () => { if (generation !== this.generation || this.state.user?.id !== actor.id) throw new Error('The session changed. Reconnect before uploading.'); this.db(); };
@@ -268,8 +306,11 @@ export class LiveAdapter implements FrontendAdapter {
     if (!rows(this.db().db.staffApplications).some(a => a.id === rawApp)) throw new Error('This application is unavailable for your session.');
     if (this.contractUploadNeedsReconciliation(applicationId)) throw new Error('Reconcile the previous contract upload before sending another file.');
     const inspected = await inspectContractFile(file); guard();
-    const prior = rows(this.db().db.staffDocuments).find(d => d.applicationId === rawApp && d.uploadedBy === nativeId(actor.id) && d.current && d.sha256 === inspected.sha256 && d.extractionStatus !== 'failed' && d.extractionStatus !== 'unsupported' && !d.requestId);
+    const prior = rows(this.db().db.staffDocuments).find(d => d.applicationId === rawApp && d.uploadedBy === nativeId(actor.id) && d.type === 'collateral_schedule' && d.current && d.sha256 === inspected.sha256 && d.extractionStatus !== 'failed' && d.extractionStatus !== 'unsupported' && !d.requestId);
     if (prior) return publicId(prior.id);
+    if (rows(this.db().db.staffCollateral).some(c => c.applicationId === rawApp && c.active)) {
+      throw new Error('This case already has active collateral. Review the existing claim before adding a schedule.');
+    }
     const port: UploadPort = {
       create: async input => unwrap(await this.operation(crypto.randomUUID(), () => { guard(); return this.db().reducers.authorizeUpload(input); }, () => { guard(); return rows(this.db().db.myUploadGrants).find(g => g.secretHash === input.secretHash && g.applicationId === rawApp && !g.requestId && g.status === 'ready'); })),
       observe: async (hash, predicate) => unwrap(await this.operation(crypto.randomUUID(), async () => { guard(); }, () => { guard(); const grant = rows(this.db().db.myUploadGrants).find(g => g.secretHash === hash); return grant && predicate(grant) ? grant : undefined; })),
@@ -277,7 +318,7 @@ export class LiveAdapter implements FrontendAdapter {
     };
     const controller = new AbortController(); this.uploads.add(controller);
     try {
-      const id = await uploadWithCapability({ file, origin, applicationId: rawApp, documentType: 'supporting_document', workerUserId, port, signal: controller.signal, format: 'contract' });
+      const id = await uploadWithCapability({ file, origin, applicationId: rawApp, documentType: 'collateral_schedule', workerUserId, port, signal: controller.signal, format: 'contract' });
       return unwrap(await this.operation(crypto.randomUUID(), async () => { guard(); }, () => { guard(); return rows(this.db().db.staffDocuments).some(d => d.id === id && d.applicationId === rawApp && d.uploadedBy === nativeId(actor.id) && d.sha256 === inspected.sha256 && !d.requestId) ? publicId(id) : undefined; }));
     } catch (value) { if (value instanceof UnconfirmedUploadError) { this.pendingUploads.set(key, value.attempt); this.emit(); } throw value; }
     finally { this.uploads.delete(controller); }

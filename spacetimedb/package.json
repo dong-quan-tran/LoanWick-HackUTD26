@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "upload:local": "node --import tsx scripts/upload-local.ts",
     "typecheck": "tsc --project tsconfig.check.json",
     "test:integration": "tsx --test tests/integration.test.ts",
     "test:local": "tsx scripts/local.ts test",

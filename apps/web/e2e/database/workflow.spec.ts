@@ -16,7 +16,7 @@ const config = JSON.parse(readFileSync(sessionFile, 'utf8')) as {
 const driverFile = fileURLToPath(new URL('./driver.mjs', import.meta.url));
 const driver = (action: string, applicationId: string) => {
   const output = execFileSync(process.execPath,
-    [join(source, 'spacetimedb/node_modules/tsx/dist/cli.mjs'), driverFile, action, applicationId],
+    ['--import', 'tsx', driverFile, action, applicationId],
     { cwd: source, env: process.env, encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'pipe'] });
   const result = output.split('\n').find(line => line.startsWith('LOANWICK_TEST_RESULT:'));
   if (!result) throw new Error('The database test driver did not return a confirmed result.');
@@ -165,4 +165,49 @@ test('separate authorized sessions, stored evidence, clarification, stale review
     await expect(officer!.getByLabel('Individual session token')).toHaveValue('');
     await expect(officer!.getByText('Borrower responded', { exact: true })).toHaveCount(0);
   } finally { await Promise.all(contexts.map(c => c.close())); }
+});
+
+test('officer confirms two uploaded schedules before a reviewer recovers the conflict', async ({ browser }) => {
+  const { makeTextPdf } = await import('../../../worker/src/extraction/pdf-text');
+  const officer = await browser.newPage({ ignoreHTTPSErrors: true }); // Disposable loopback certificate.
+  const reviewer = await browser.newPage();
+  try {
+    for (const n of [3, 4]) {
+      const application = 'demo-case-' + n;
+      await officer.goto('/verify');
+      await officer.getByLabel('Database endpoint').fill(config.endpoint);
+      await officer.getByLabel('Database name').fill(config.database);
+      await officer.getByLabel('Individual session token').fill(config.sessions.find(s => s.id === 'officer')!.token);
+      await officer.getByRole('button', { name: 'Connect authorized session' }).click();
+      await officer.getByRole('button', { name: 'Enter Verification Desk' }).click({ timeout: 10000 });
+      await officer.getByRole('combobox', { name: 'Loan application', exact: true }).selectOption('db.r.' + application, { timeout: 7000 });
+      if (n === 3) {
+        const ambiguous = makeTextPdf(['identifier: LW-3100', 'identifier: LW-3200', 'exclusiveOwnershipClaim: true']);
+        await officer.getByLabel('Loan contract', { exact: true }).setInputFiles({ name: 'disputed.pdf', mimeType: 'application/pdf', buffer: ambiguous });
+        await officer.getByRole('button', { name: 'Verify contract', exact: true }).click();
+        await expect(officer.getByText(/No document was attached/)).toBeVisible({ timeout: 15000 });
+        await expect(officer.getByLabel('Collateral confirmation')).toHaveCount(0);
+        await officer.getByRole('button', { name: 'New verification' }).click();
+      }
+      const buffer = makeTextPdf(['SYNTHETIC DEMO DOCUMENT', 'Equipment serial number: LW-3100',
+        'Demo borrower ' + n + ' claims sole and exclusive ownership of the listed equipment.']);
+      await officer.getByLabel('Loan contract', { exact: true }).setInputFiles({ name: 'schedule.pdf', mimeType: 'application/pdf', buffer });
+      await officer.getByRole('button', { name: 'Verify contract', exact: true }).click();
+      const confirmation = officer.getByLabel('Collateral confirmation');
+      await expect(confirmation).toContainText('Equipment serial number: LW-3100', { timeout: 15000 });
+      await expect(confirmation).toContainText(createHash('sha256').update(buffer).digest('hex'));
+      await expect(officer.getByText('Equipment claim saved.')).toHaveCount(0);
+      await confirmation.getByRole('button', { name: 'Confirm equipment and investigate' }).click();
+      await expect(officer.getByText('Equipment claim saved.')).toBeVisible();
+      await expect(officer.getByText(/waiting for verification to start/)).toBeVisible();
+      expect(driver('fail-live', application)).toContain('"status":"failed"');
+    }
+    expect(driver('analyze', 'demo-case-3')).toContain('"findings":1');
+    await login(reviewer, 'reviewer');
+    await openCase(reviewer, 'demo-case-3');
+    await reviewer.getByRole('tab', { name: 'Findings & evidence' }).click();
+    await expect(reviewer.getByText(/LW-3100/).first()).toBeVisible();
+  } finally {
+    await Promise.all([officer.close(), reviewer.close()]);
+  }
 });

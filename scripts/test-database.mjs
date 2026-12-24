@@ -15,7 +15,7 @@ function run(args, env = process.env) {
 try {
   run([resolve(moduleDir, 'node_modules/typescript/bin/tsc'), '-p', resolve(root, 'integration/database/tsconfig.json')]);
   const before = new Set(folders());
-  run([resolve(moduleDir, 'node_modules/tsx/dist/cli.mjs'), 'scripts/local.ts', 'demo']);
+  run(['--import', 'tsx', 'scripts/local.ts', 'demo']);
   const created = folders().filter(name => !before.has(name));
   if (created.length !== 1) throw new Error('Expected one fresh local demo database');
   const sessions = resolve(local, created[0], 'sessions.json');

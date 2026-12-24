@@ -8,14 +8,14 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 
 ## Progress tracker
 
-**Updated 2026-12-23 · 1 of 8 milestones complete · In review [LW-02](#lw-02--document-intake-and-citations)**
+**Updated 2026-12-23 · 2 of 8 milestones complete · In progress [LW-03](#lw-03--persistent-portfolio-comparisons)**
 
 | ID | Deliverable | Depends on | Status | Evidence or next action |
 | --- | --- | --- | --- | --- |
 | LW-00 | Audit and local baseline | — | Done | [Baseline](#baseline) at b7501f7 |
 | LW-01 | Accurate results and explicit demo mode | LW-00 | Done | [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2) · Merged at 2825bde |
-| LW-02 | Document intake and source citations | LW-01 | In review | [Review changes](https://github.com/dong-quan-tran/LoanWick-HackUTD26/compare/main...2-document-intake) · [Worker formats](../apps/worker/README.md#document-intake) |
-| LW-03 | Persistent portfolio comparisons | LW-01, LW-02 | Planned | Trace one authorized upload through a saved case |
+| LW-02 | Document intake and source citations | LW-01 | Done | [PR #3](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/3) · Merged at 8034c44 |
+| LW-03 | Persistent portfolio comparisons | LW-01, LW-02 | In progress | [Upload trace](AUTHORIZED-UPLOAD.md) · Test corrections in a connected browser |
 | LW-04 | Access controls and document lifecycle | LW-02, LW-03 | Planned | Verify isolation before using any private data |
 | LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Planned | Exercise provider failure and citation checks |
 | LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | Planned | Test a case from finding to resolution |
@@ -26,15 +26,15 @@ Use **Planned → Ready → In progress → In review → Done**. Use **Blocked*
 
 ## Session handoff
 
-**2026-12-23 · LW-02 in review.** PR #2 merged into fork main at 2825bde. Branch `2-document-intake` adds citations, conflict handling and independent DOCX and OCR settings. Deploy matching worker and web versions together. Older responses lack the required document digest and review list.
-
-**Verification.** The root check passed with 95 shared and 56 web tests. Worker type checks and 66 worker tests passed with both optional readers enabled. The production build passed. Playwright ran 23 development cases and 15 built-demo cases using separately installed Chromium. DOCX and scan checks covered enabled and disabled settings. Live NVIDIA, the deployed proxy and the connected database remain unverified.
+**2026-12-23 · LW-03 in progress.** PR #3 merged at 8034c44. Work on `3-authorized-upload` traces [the connected upload path](AUTHORIZED-UPLOAD.md) through a new reviewer connection. Both local SpacetimeDB 2.14.0 suites passed with 13 policy tests and 10 analysis tests including parent tests.
 
 **Resume here**
 
-1. Check the LW-02 pull request on this fork. Resolve feedback before merging.
-2. After merge, link the PR, mark LW-02 Done, update the count to 2 of 8 and mark LW-03 Ready.
-3. Trace one authorized synthetic upload through storage and the saved case. Preserve the source hash and review state across reloads. Exercise connected access controls before enabling optional formats there.
+The local service now accepts text PDFs over HTTPS. Officers subscribe to their upload grants, verify the source passages and confirm the claim before the desk requests an investigation. The connected browser test uses two synthetic cases and a separate reviewer session. It simulates a failed live job and runs deterministic analysis separately.
+
+1. Add explicit replacement of existing schedules to the connected desk. Retain the audit trail and verify stale results before rerunning.
+2. Record comparison scope and snapshot version across the authorized portfolio. Test membership changes and interrupted retries.
+3. Reconcile staged storage against attached records before cleanup. Keep the deployed service, original downloads and live model checks separate from local coverage.
 
 **Copy into a new chat**
 
@@ -158,3 +158,5 @@ Use synthetic data for development and public demos. A match is a review concern
 - **2026-12-23** — Implemented LW-01a–d and opened [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2). Awaiting review and merge.
 - **2026-12-23** — Confirmed the LW-01 merge and started LW-02 with PDF intake checks and synthetic regression cases.
 - **2026-12-23** — Added LW-02 source passages and independent DOCX and OCR support. Conflicting values require a corrected submission. Browser tests cover both settings.
+- **2026-12-23** — Merged LW-02 and tested a real HTTPS upload, reviewer reload and correction against disposable SpacetimeDB for LW-03.
+- **2026-12-23** — Connected the local HTTPS worker and officer confirmation screen for initial collateral schedules. Added a second-session reviewer test.

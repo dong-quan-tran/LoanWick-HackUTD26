@@ -1,6 +1,9 @@
+import { createUploadStore } from '../../spacetimedb/transport/upload-store.ts';
+import { readAuthorizedDownload } from '../../apps/worker/src/extraction/intake.ts';
+import { makeTextPdf } from '../../apps/worker/src/extraction/pdf-text.ts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -196,5 +199,84 @@ test('shared analysis against a real database', { timeout: 60_000 }, async suite
     const claimed = await claim('demo-case-3', 'analysis-negative');
     const findings = [...checkCollateralConflicts(claimed.snapshot), ...checkGroupThreshold(claimed.snapshot)];
     assert.deepEqual(findings, []); assert.equal((await finish(claimed, findings)).status, 'succeeded');
+  });
+  await suite.test('private PDF bytes become cited findings across sessions and corrections invalidate the result', async t => {
+    const root = mkdtempSync(join(tmpdir(), 'loanwick-upload-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const store = createUploadStore(root);
+    const replacements = new Map<string, string>();
+    const send = await startUploadTestServer(t, worker, async input => {
+      const stored = await store(input);
+      assert.deepEqual(readAuthorizedDownload(root, stored.storageKey, input.applicationId), input.bytes);
+      assert.throws(() => readAuthorizedDownload(root, stored.storageKey, 'other-application'));
+      return { ...stored, replacesDocumentId: replacements.get(input.authorizedGrant.id) };
+    });
+    async function upload(applicationId: string, identifier: string, documentType: string, replaces?: string) {
+      const bytes = makeTextPdf(['SYNTHETIC DEMO DOCUMENT', 'Equipment serial number: ' + identifier,
+        'Demo borrower claims sole and exclusive ownership of the listed equipment.']);
+      const { secretHash, secret } = await createUploadCapability();
+      await officer.reducers.authorizeUpload({ secretHash, applicationId, documentType, workerUserId: 'worker', maxBytes: bytes.length });
+      const grant = await eventually(() => [...worker.db.workerUploadGrants.iter()].find(g => g.secretHash === secretHash), 'worker grant');
+      if (replaces) replacements.set(grant.id, replaces);
+      const headers = { 'X-Upload-Grant': grant.id, 'X-Upload-Secret': secret, 'X-Application-Id': applicationId,
+        'X-Document-Type': documentType, 'Content-Type': 'application/pdf', Origin: 'https://loanwick.test' };
+      const response = await send(headers, bytes);
+      assert.equal(response.status, 201);
+      const { documentId } = JSON.parse(response.body) as { documentId: string };
+      const doc = await eventually(() => [...officer.db.staffDocuments.iter()].find(d => d.id === documentId), 'saved schedule');
+      assert.equal(doc.applicationId, applicationId);
+      assert.equal(doc.sha256, createHash('sha256').update(bytes).digest('hex'));
+      assert.equal(doc.version, replaces ? 2 : 1);
+      assert.equal('storageKey' in doc, false);
+      assert.equal((await send(headers, bytes)).status, 403);
+      const evidence = [...officer.db.staffEvidence.iter()].filter(e => e.documentId === doc.id);
+      assert.equal(evidence.length, 2);
+      assert.ok(evidence.every(e => e.pageNumber === 1 && e.documentVersion === doc.version && e.extractionMethod === 'pdf_text'));
+      const serial = evidence.find(e => e.fieldName === 'identifier');
+      assert.equal(serial?.fieldValue, identifier);
+      assert.ok(evidence.some(e => e.fieldName === 'exclusiveOwnershipClaim' && e.fieldValue === 'true'));
+      return { doc, evidence };
+    }
+    async function schedule(applicationId: string, identifier: string, replaces?: string) {
+      const { doc, evidence } = await upload(applicationId, identifier, 'collateral_schedule', replaces);
+      // An officer explicitly confirms the claim. Attaching a document alone cannot do this.
+      await officer.reducers.recordCollateralClaim({ id: 'verified-' + applicationId, applicationId,
+        expectedCollateralRevision: app(applicationId)!.collateralRevision, identifier, normalizedIdentifier: identifier,
+        description: 'Synthetic test equipment', active: true, exclusiveOwnershipClaim: true, evidenceIds: evidence.map(e => e.id) });
+      return doc;
+    }
+    // Mirror the current browser path before exercising explicit schedule confirmation.
+    const supporting = await upload('demo-case-3', 'LW-3100', 'supporting_document');
+    const initial = await claim(supporting.doc.applicationId, 'lw03-supporting');
+    assert.ok(initial.snapshot.documents.some(d => d.id === supporting.doc.id));
+    assert.ok(initial.snapshot.evidence.some(e => e.documentId === supporting.doc.id));
+    assert.equal(initial.snapshot.collateral.some(c => c.identifier === 'LW-3100'), false);
+    assert.equal((await finish(initial, checkCollateralConflicts(initial.snapshot))).status, 'succeeded');
+    const first = await schedule('demo-case-3', 'LW-3100');
+    const second = await schedule('demo-case-4', 'LW-3100');
+    const run = await claim(first.applicationId, 'lw03-shared');
+    assert.deepEqual(run.raw.sources.map(s => s.applicationId), [second.applicationId]);
+    const conflicts = checkCollateralConflicts(run.snapshot);
+    assert.equal(conflicts.length, 1);
+    const saved = await finish(run, conflicts);
+    assert.equal(saved.status, 'succeeded');
+    const other = await connect('reviewer', ['staff_documents', 'staff_findings', 'staff_evidence']);
+    const find = () => [...other.db.staffFindings.iter()].find(f => f.id === saved.acceptedFindingIds[0]);
+    const current = find();
+    assert.ok(current?.isCurrent);
+    assert.equal(current.type, 'collateral_conflict');
+    const citations = [...other.db.staffEvidence.iter()].filter(e => current.evidenceIds.includes(e.id));
+    assert.equal(citations.length, 4);
+    for (const doc of [first, second]) {
+      assert.ok([...other.db.staffDocuments.iter()].some(d => d.id === doc.id && d.sha256 === doc.sha256));
+      assert.ok(citations.some(e => e.documentId === doc.id && e.excerpt.includes('LW-3100') && e.locator === 'page 1 line 2'));
+    }
+    await schedule(second.applicationId, 'LW-3200', second.id);
+    await eventually(() => find()?.isCurrent === false, 'reviewer sees stale conflict before rerun');
+    const rerun = await claim(first.applicationId, 'lw03-corrected');
+    assert.deepEqual(rerun.raw.sources, []);
+    assert.deepEqual(checkCollateralConflicts(rerun.snapshot), []);
+    assert.equal((await finish(rerun, [])).status, 'succeeded');
+    assert.equal(find()?.isCurrent, false);
   });
 });

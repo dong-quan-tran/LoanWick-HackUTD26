@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { once } from 'node:events';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const source = process.env.LOANWICK_WEB_DATABASE_SOURCE;
 const cli = process.env.LOANWICK_SPACETIME_CLI;
-let server, serverError, log, seedLog;
+let intake, server, serverError, log, seedLog;
 let secrets = [];
 const redact = value => secrets.reduce((s, token) => s.replaceAll(token, '[redacted]'), value);
 async function run(args, cwd, env, quiet = false) {
@@ -66,16 +66,35 @@ try {
   const before = new Set(folders());
   const env = { ...process.env, LOANWICK_SPACETIME_CLI: resolve(cli), LOANWICK_DB_URL: `http://127.0.0.1:${port}` };
   console.log('Provisioning a fresh loopback database with separate synthetic role sessions.');
-  await run([join(module, 'node_modules/tsx/dist/cli.mjs'), 'scripts/local.ts', 'demo'], module, env, true);
+  await run(['--import', 'tsx', 'scripts/local.ts', 'demo'], module, env, true);
   const created = folders().filter(n => !before.has(n)); if (created.length !== 1) throw new Error('Expected one new disposable database.');
   const sessionFile = join(local, created[0], 'sessions.json');
   secrets = JSON.parse(readFileSync(sessionFile, 'utf8')).sessions.map(s => s.token);
+  const uploadPort = await freePort();
+  const key = join(temp, 'upload.key'), cert = join(temp, 'upload.crt');
+  execFileSync(process.env.LOANWICK_OPENSSL ?? 'openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', key, '-out', cert], { stdio: 'ignore' });
+  intake = spawn(process.execPath, ['--import', 'tsx', 'scripts/upload-local.ts'], {
+    cwd: join(root, 'spacetimedb'), stdio: ['ignore', 'pipe', 'inherit'],
+    env: { ...env, LOANWICK_UPLOAD_PORT: String(uploadPort), LOANWICK_UPLOAD_SESSIONS: sessionFile,
+      LOANWICK_UPLOAD_KEY: key, LOANWICK_UPLOAD_CERT: cert, LOANWICK_UPLOAD_DIR: join(temp, 'uploads'),
+      LOANWICK_WEB_ORIGIN: 'http://127.0.0.1:5176' },
+  });
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Local intake startup timed out')), 15000);
+    intake.once('exit', () => { clearTimeout(timer); reject(new Error('Local intake stopped')); });
+    intake.stdout.on('data', data => {
+      if (data.toString().includes('Local intake ready')) { clearTimeout(timer); resolve(); }
+    });
+  });
+  Object.assign(env, { VITE_UPLOAD_ORIGIN: `https://127.0.0.1:${uploadPort}`, VITE_UPLOAD_WORKER_ID: 'worker', VITE_CONTRACT_UPLOAD_ENABLED: 'true' });
   console.log('Running real database browser coverage (deterministic test bridge; no model calls).');
   await run([join(root, 'node_modules/playwright/cli.js'), 'test', '--config', 'apps/web/playwright.database.config.ts'], root,
     { ...env, LOANWICK_WEB_DATABASE_SOURCE: backend, LOANWICK_WEB_DATABASE_SESSIONS: sessionFile });
 } catch (error) {
   console.error(redact(error instanceof Error ? error.message : 'Database browser check failed.')); process.exitCode = 1;
 } finally {
+  if (intake && intake.exitCode === null) intake.kill();
   if (server && !serverError && server.exitCode === null && !server.signalCode) {
     const stopped = once(server, 'exit'); server.kill(); await Promise.race([stopped, delay(3000, undefined, { ref: false })]);
     if (server.exitCode === null && !server.signalCode) { server.kill('SIGKILL'); await stopped; }
