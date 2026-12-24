@@ -221,6 +221,17 @@ test('LoanWick policy and live views on a real SpacetimeDB server', { timeout: 4
     const upload = { applicationId: case1, requestId, workerUserId: 'worker-a', documentType: 'collateral_schedule', maxBytes: 1024 }
     const capability = await createUploadCapability()
     await assert.rejects(borrowerB.client.reducers.authorizeUpload({ ...upload, secretHash: capability.secretHash }), /NOT_FOUND_OR_FORBIDDEN/)
+    const pending = await issueUpload(borrowerA.client, upload)
+    const account = { identity: borrowerA.identity, id: 'borrower-a', role: 'borrower', organizationId: 'demo-org',
+      displayName: 'borrower-a', active: true }
+    await assert.rejects(admin.client.reducers.assignDemoUser({ ...account, role: 'officer' }), /INVALID_INPUT/)
+    await admin.client.reducers.assignDemoUser({ ...account, active: false })
+    await eventually(() => ![...borrowerA.client.db.borrowerClarifications.iter()].length &&
+      ![...borrowerA.client.db.myUploadGrants.iter()].length, 'disabled borrower loses the request and upload view')
+    await assert.rejects(borrower.authorizeUpload({ ...upload, secretHash: capability.secretHash }), /UNAUTHORIZED/)
+    await admin.client.reducers.assignDemoUser(account)
+    await eventually(() => [...borrowerA.client.db.myUploadGrants.iter()].some(row =>
+      row.id === pending.id && row.status === 'revoked'), 'borrower must authorize a new upload')
     const grant = await issueUpload(borrowerA.client, upload, capability)
     const excerpt = 'Northline Foods removed forklift FL-004821 from its proposed collateral.'
     const claim = { grantId: grant.id, applicationId: case1, requestId, documentType: upload.documentType,
@@ -483,5 +494,46 @@ test('LoanWick policy and live views on a real SpacetimeDB server', { timeout: 4
     const receipt = await eventually(() => onWorker(grant.id)?.status === 'attached' && onWorker(grant.id), 'attached grant receipt')
     assert.equal(receipt.attachedDocumentId, JSON.parse(successful.body).documentId)
     await denied({})
+  })
+
+  await suite.test('deactivation cancels pending uploads permanently and preserves attached receipts', async () => {
+    const scope = { applicationId: case4, workerUserId: 'worker-a', documentType: 'supporting_document', maxBytes: 100 }
+    const grants = () => [...officer.client.db.myUploadGrants.iter()]
+    const attached = await issueUpload(officer.client, scope)
+    const saved = { grantId: attached.id, claimId: 'receipt-claim', byteLength: 1 }
+    await workerA.client.reducers.claimUpload({ ...saved, applicationId: case4, documentType: scope.documentType })
+    await workerA.client.reducers.attachDocument({ ...saved, documentId: 'saved-receipt', sha256: 'b'.repeat(64),
+      displayFilename: 'receipt.pdf', storageKey: 'saved-receipt', extractionStatus: 'unsupported', evidence: [] })
+    const independent = await issueUpload(officer.client, { ...scope, workerUserId: 'worker-b' })
+    for (const [identity, id, role] of [[workerA.identity, 'worker-a', 'worker'], [officer.identity, 'officer', 'officer']] as const) {
+      const setActive = (active: boolean) => admin.client.reducers.assignDemoUser({
+        identity, id, role, active, organizationId: 'demo-org', displayName: id,
+      })
+      const pending = await issueUpload(officer.client, scope)
+      const claimed = await issueUpload(officer.client, scope)
+      const claim = { grantId: claimed.id, applicationId: case4, documentType: scope.documentType,
+        claimId: 'deactivate-' + id, byteLength: 1 }
+      await workerA.client.reducers.claimUpload(claim)
+      await setActive(false)
+      await setActive(false)
+      await eventually(() => role === 'worker' ? ![...workerA.client.db.workerUploadGrants.iter()].length
+        : ![...officer.client.db.staffDocuments.iter()].length, 'disabled session loses access')
+      await setActive(true)
+      for (const grant of [pending, claimed]) {
+        await eventually(() => grants().some(row => row.id === grant.id && row.status === 'revoked'), 'revoked receipt')
+        const events = () => [...reviewer.client.db.staffAuditEvents.iter()].filter(event =>
+          event.action === 'upload_revoked_on_deactivation' && event.safeDetails === grant.id)
+        await eventually(() => events().length > 0, 'reviewer sees the revocation')
+        assert.equal(events().length, 1)
+      }
+      await assert.rejects(workerA.client.reducers.claimUpload({ ...claim, grantId: pending.id }), /INVALID_STATE/)
+      await assert.rejects(workerA.client.reducers.attachDocument({
+        grantId: claimed.id, claimId: claim.claimId, byteLength: 1, documentId: 'cancelled-' + id,
+        sha256: 'a'.repeat(64), displayFilename: 'cancelled.pdf', storageKey: 'cancelled-' + id,
+        extractionStatus: 'unsupported', evidence: [],
+      }), /INVALID_STATE/)
+      assert.equal(grants().find(row => row.id === attached.id)?.attachedDocumentId, 'saved-receipt')
+      assert.equal(grants().find(row => row.id === independent.id)?.status, role === 'worker' ? 'ready' : 'revoked')
+    }
   })
 })

@@ -23,6 +23,17 @@ export const assignDemoUser = db.reducer({
   if (existing) {
     requireCondition(existing.id === user.id && existing.organizationId === user.organizationId && existing.role === user.role, 'INVALID_INPUT')
     ctx.db.users.identity.update(user)
+    // Re-enabling an account must never restore an earlier upload authorization.
+    if (existing.active && !user.active) {
+      const grants = user.role === 'worker'
+        ? ctx.db.uploadGrants.workerIdentity.filter(user.identity)
+        : ctx.db.uploadGrants.uploaderId.filter(user.id)
+      for (const grant of [...grants]) {
+        if (grant.used || grant.revokedAt || grant.attachedDocumentId !== undefined) continue
+        ctx.db.uploadGrants.id.update({ ...grant, revokedAt: ctx.timestamp })
+        audit(ctx, grant.applicationId, 'demo-admin', 'upload_revoked_on_deactivation', grant.id)
+      }
+    }
   } else {
     requireCondition(!ctx.db.users.id.find(user.id), 'INVALID_INPUT')
     ctx.db.users.insert(user)

@@ -5,8 +5,9 @@ The current checkout includes the database module, generated bindings, analysis 
 ## Verified
 
 - SpacetimeDB CLI/server/SDK 2.14.0, Node 24.
-- Database suite: 13 passing tests; analysis bridge: 10 passing tests (counts include parent tests).
+- Database suite: 14 passing tests; analysis bridge: 10 passing tests (counts include parent tests).
 - Shared suite: 95 passing tests; typechecking and fixture evaluation pass.
+- Deactivation removes live access and cancels uncommitted uploads for the affected borrower, officer or worker. Tests check fresh authorization after reactivation, denied role reassignment, independent grants, retained receipts and one audit event per cancellation.
 - Both live suites run against disposable loopback-only in-memory databases. No model or payment API is called.
 - Fresh seed produces the high ownership conflict and USD 1.15 million confirmed-group finding without test-only document uploads.
 - All 17 seeded documents have matching canonical source hashes; all 23 seed evidence excerpts and line locations are checked against actual source text.
