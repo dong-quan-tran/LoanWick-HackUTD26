@@ -14,6 +14,7 @@ import ChangePaymentInstructionsReducer from "../change_payment_instructions_red
 import ClaimInvestigationReducer from "../claim_investigation_reducer";
 import ClaimUploadReducer from "../claim_upload_reducer";
 import CompleteInvestigationReducer from "../complete_investigation_reducer";
+import ConfirmScheduleReducer from "../confirm_schedule_reducer";
 import CreateApplicationReducer from "../create_application_reducer";
 import CreateClarificationDraftReducer from "../create_clarification_draft_reducer";
 import CreateMatchCandidateReducer from "../create_match_candidate_reducer";
@@ -41,6 +42,7 @@ export type ChangePaymentInstructionsParams = __Infer<typeof ChangePaymentInstru
 export type ClaimInvestigationParams = __Infer<typeof ClaimInvestigationReducer>;
 export type ClaimUploadParams = __Infer<typeof ClaimUploadReducer>;
 export type CompleteInvestigationParams = __Infer<typeof CompleteInvestigationReducer>;
+export type ConfirmScheduleParams = __Infer<typeof ConfirmScheduleReducer>;
 export type CreateApplicationParams = __Infer<typeof CreateApplicationReducer>;
 export type CreateClarificationDraftParams = __Infer<typeof CreateClarificationDraftReducer>;
 export type CreateMatchCandidateParams = __Infer<typeof CreateMatchCandidateReducer>;

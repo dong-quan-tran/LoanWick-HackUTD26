@@ -8,6 +8,7 @@ import {
   MAX_UPLOAD_BYTES,
   UNATTACHED_MAX_AGE_MS,
   cleanupUnattachedUploads,
+  cleanupRevokedUploads,
   ingestAuthorizedUpload,
   markUnattachedAge,
   prepareAttachment,
@@ -256,6 +257,26 @@ describe("authorized intake", () => {
     expect(removed).toEqual([stored.storageKey]);
     expect(readAuthorizedDownload(dir, kept.storageKey, "app-case").equals(bytes)).toBe(true);
     expect(() => readAuthorizedDownload(dir, stored.storageKey, "app-case")).toThrow();
+  });
+
+  it("reclaims only aged files with an explicitly revoked, unattached grant for this application", async () => {
+    const dir = root();
+    const bytes = Buffer.from('{"label":"SYNTHETIC DEMO DOCUMENT","businessName":"Cedar Demo Excavation"}');
+    const keys: string[] = [];
+    for (const id of ["revoked", "attached", "unknown", "claimed", "other"]) {
+      const stored = await upload(dir, bytes, "ok.json", "application/json", { grant: grant({ id }) });
+      markUnattachedAge(dir, stored.storageKey, 0);
+      keys.push(stored.storageKey);
+    }
+    const grants = [
+      { id: "revoked", status: "revoked", applicationId: "app-case" },
+      { id: "attached", status: "attached", applicationId: "app-case", attachedDocumentId: "doc" },
+      { id: "claimed", status: "claimed", applicationId: "app-case" },
+      { id: "other", status: "revoked", applicationId: "another-case" },
+    ];
+    expect(cleanupRevokedUploads(dir, UNATTACHED_MAX_AGE_MS - 1, grants)).toEqual([]);
+    expect(cleanupRevokedUploads(dir, UNATTACHED_MAX_AGE_MS, grants)).toEqual([keys[0]]);
+    for (const key of keys.slice(1)) expect(readAuthorizedDownload(dir, key, "app-case")).toEqual(bytes);
   });
 
   it("refuses attachment when the application revision moved", async () => {

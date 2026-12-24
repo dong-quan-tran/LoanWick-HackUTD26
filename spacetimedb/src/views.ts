@@ -1,6 +1,6 @@
 import { t, type Infer } from 'spacetimedb/server'
 import { activeJob, readiness, revisions } from './domain'
-import { jobCollateral, jobEvidence, sourcesMatch } from './scope'
+import { comparisonId, jobCollateral, jobEvidence, sourcesMatch } from './scope'
 import {
   applications, auditEvents, borrowerResponses, clarificationRequests, collateral, db, demoReleases, documentFields,
   entityRecords, evidence, findings, matchCandidates, reviewRecords, revisionVector, sourceRevision, toolEvents,
@@ -62,15 +62,29 @@ export const staffPayments = db.view({ name: 'staff_payments', public: true }, t
   staffCases(ctx).flatMap(application => Array.from(ctx.db.paymentInstructions.applicationId.filter(application.id),
     ({ syntheticAccountToken: _private, ...payment }) => payment)))
 
+const comparisonSummary = t.object('ComparisonSummary', {
+  version: t.string(), total: t.u32(), compared: t.u32(), matched: t.u32(),
+  skipped: t.u32(), targetComparable: t.bool(), current: t.bool(),
+})
 const jobSummary = t.row('JobSummary', {
+  comparison: t.option(comparisonSummary),
   id: t.string().primaryKey(), applicationId: t.string(), runKey: t.string(), revisions: revisionVector,
   status: t.string(), executionMode: t.string(), modelId: t.option(t.string()), errorCode: t.option(t.string()),
   createdAt: t.timestamp(), startedAt: t.option(t.timestamp()), completedAt: t.option(t.timestamp()),
 })
 export const staffJobs = db.view({ name: 'staff_jobs', public: true }, t.array(jobSummary), ctx =>
   staffCases(ctx).flatMap(application => Array.from(ctx.db.investigationJobs.applicationId.filter(application.id),
-    ({ id, applicationId, runKey, revisions, status, executionMode, modelId, errorCode, createdAt, startedAt, completedAt }) =>
-      ({ id, applicationId, runKey, revisions, status, executionMode, modelId, errorCode, createdAt, startedAt, completedAt }))))
+    job => {
+      const { id, applicationId, runKey, revisions, status, executionMode, modelId, errorCode, createdAt, startedAt, completedAt } = job
+      const capture = ctx.db.comparisons.id.find(comparisonId(job))
+      const comparison = capture ? {
+        version: capture.id, total: capture.members.length, targetComparable: capture.targetComparable,
+        compared: capture.members.filter(m => m.comparable).length, matched: capture.members.filter(m => m.matched).length,
+        skipped: capture.members.reduce((count, m) => count + m.skipped, capture.targetSkipped),
+        current: sourcesMatch(ctx.db, application, job),
+      } : undefined
+      return { id, applicationId, runKey, revisions, status, executionMode, modelId, errorCode, createdAt, startedAt, completedAt, comparison }
+    })))
 
 export const staffToolEvents = db.view({ name: 'staff_tool_events', public: true }, t.array(toolEvents.rowType), ctx =>
   staffCases(ctx).flatMap(application => [...ctx.db.toolEvents.applicationId.filter(application.id)]))

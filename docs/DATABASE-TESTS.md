@@ -1,11 +1,11 @@
 # Analysis/database test results
 
-Branch: `1-analysis-database-test`. Base database source: `09288eb` (includes single-use HTTPS upload capabilities). This branch adds the analysis adapter and fixes demo seed evidence. Main and the database owner's branch remain unchanged. The database owner supplied the upload schema and generated bindings. Our changes preserve those interfaces and only add seed data, adapters, and integration tests.
+The current checkout includes the database module, generated bindings, analysis adapter and [connected upload workflow](AUTHORIZED-UPLOAD.md).
 
 ## Verified
 
-- SpacetimeDB CLI/server/SDK 2.14.0, Node 24.9.0.
-- Database suite: 13 passing tests; analysis bridge: 9 passing tests (counts include parent tests).
+- SpacetimeDB CLI/server/SDK 2.14.0, Node 24.
+- Database suite: 13 passing tests; analysis bridge: 10 passing tests (counts include parent tests).
 - Shared suite: 95 passing tests; typechecking and fixture evaluation pass.
 - Both live suites run against disposable loopback-only in-memory databases. No model or payment API is called.
 - Fresh seed produces the high ownership conflict and USD 1.15 million confirmed-group finding without test-only document uploads.
@@ -43,7 +43,7 @@ The adapter uses only authenticated worker projections. It converts bigint safel
 
 Legacy collateral needs an explicit asset namespace. Finding keys are hashed to stable database-sized values; oversized text/evidence is rejected rather than truncated. Structured facts stay in analysis/tool output because database findings have no structured facts column.
 
-The worker projection has no review history, so payment/readiness state remains authoritative on the server. The supplied HTTPS upload handler is now tested end to end: secret-hash authorization, grant claim before body acceptance, real bytes staged in private temporary storage, fixture JSON extraction, database attachment, and replay rejection. Tests use a locally trusted certificate and never forward a user database token. Production worker extraction/storage is still its owner's work. The frontend and AI worker are still being built and are not connected here.
+The worker projection has no review history, so payment/readiness state remains authoritative on the server. The supplied HTTPS upload handler is now tested end to end: secret-hash authorization, grant claim before body acceptance, real bytes staged in private temporary storage, fixture JSON extraction, database attachment, and replay rejection. Tests use a locally trusted certificate and never forward a user database token. The connected PDF workflow covers confirmation retries, explicit replacement, stale results and changes in coverage from four to five of seven other applications. Chromium separately verifies history across officer and reviewer sessions.
 
 This branch combines unmerged database work for validation. Keep the draft PR separate until the database owner is ready.
 

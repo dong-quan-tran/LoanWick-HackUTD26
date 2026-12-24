@@ -59,7 +59,7 @@ try {
   await ready(port);
   const env = { ...process.env, LOANWICK_SPACETIME_CLI: cli, LOANWICK_DB_URL: `http://127.0.0.1:${port}` };
   const moduleDir = join(root, 'spacetimedb');
-  await run([join(moduleDir, 'node_modules/tsx/dist/cli.mjs'), 'scripts/local.ts', 'test'], moduleDir, env);
+  await run(['--import', 'tsx', 'scripts/local.ts', 'test'], moduleDir, env);
   await run([join(root, 'scripts/test-database.mjs')], root, env);
   console.log('Both live suites passed. Temporary server is stopping.');
 } catch (error) {

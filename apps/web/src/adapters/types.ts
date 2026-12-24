@@ -21,6 +21,7 @@ export interface FrontendAdapter extends CaseAdapter {
   canAttachSyntheticCorrection?(requestId: string): boolean;
   uploadDocument?: ((requestId: string, file: File) => Promise<string>) | undefined;
   uploadContract?: ((applicationId: string, file: File) => Promise<string>) | undefined;
+  confirmSchedule?(applicationId: string, documentId: string, revision: number, replacesClaimId?: string): Promise<void>;
   addVerifiedUpload?(response: unknown, sha256: string): Promise<OperationResult<{ applicationId: string }>>;
   contractUploadNeedsReconciliation?(applicationId: string): boolean;
   reconcileContractUpload?(applicationId: string): Promise<string | null>;

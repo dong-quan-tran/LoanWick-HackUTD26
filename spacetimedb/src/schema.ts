@@ -64,6 +64,15 @@ export const paymentInstructions = table({ name: 'payment_instructions' }, {
   maskedDisplay: t.string(), beneficiaryName: t.string(), evidenceIds: refs(), createdAt: t.timestamp(),
 })
 
+// Private immutable record per lease epoch. Only aggregate counts leave the database.
+const portfolioMember = t.object('PortfolioMember', {
+  applicationId: t.string(), collateralRevision: t.u32(), active: t.bool(),
+  comparable: t.bool(), matched: t.bool(), skipped: t.u32(),
+})
+export const comparisons = table({ name: 'comparisons' }, {
+  id: id(), targetComparable: t.bool(), targetSkipped: t.u32(), members: t.array(portfolioMember),
+})
+
 export const investigationJobs = table({ name: 'investigation_jobs' }, {
   id: id(), applicationId: indexedId(), organizationId: indexedId(), runKey: t.string(),
   requestKey: t.string().unique(), revisions: revisionVector, sources: t.array(sourceRevision),
@@ -135,7 +144,7 @@ const admins = table({ name: 'demo_admins' }, { identity: t.identity().primaryKe
 
 export const db = schema({
   admins, users, applications, documents, evidence, collateral, entityRecords, matchCandidates,
-  paymentInstructions, investigationJobs, leaseTimers, toolEvents, findings, clarificationRequests,
+  paymentInstructions, comparisons, investigationJobs, leaseTimers, toolEvents, findings, clarificationRequests,
   borrowerResponses, uploadGrants, reviewRecords, auditEvents, demoReleases,
 })
 

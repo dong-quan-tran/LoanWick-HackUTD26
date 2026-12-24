@@ -8,14 +8,14 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 
 ## Progress tracker
 
-**Updated 2026-12-23 · 1 of 8 milestones complete · In review [LW-02](#lw-02--document-intake-and-citations)**
+**Updated 2026-12-23 · 2 of 8 milestones complete · In review [LW-03](#lw-03--persistent-portfolio-comparisons)**
 
 | ID | Deliverable | Depends on | Status | Evidence or next action |
 | --- | --- | --- | --- | --- |
 | LW-00 | Audit and local baseline | — | Done | [Baseline](#baseline) at b7501f7 |
 | LW-01 | Accurate results and explicit demo mode | LW-00 | Done | [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2) · Merged at 2825bde |
-| LW-02 | Document intake and source citations | LW-01 | In review | [Review changes](https://github.com/dong-quan-tran/LoanWick-HackUTD26/compare/main...2-document-intake) · [Worker formats](../apps/worker/README.md#document-intake) |
-| LW-03 | Persistent portfolio comparisons | LW-01, LW-02 | Planned | Trace one authorized upload through a saved case |
+| LW-02 | Document intake and source citations | LW-01 | Done | [PR #3](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/3) · Merged at 8034c44 |
+| LW-03 | Persistent portfolio comparisons | LW-01, LW-02 | In review | [PR #4](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/4) · [Upload trace](AUTHORIZED-UPLOAD.md) |
 | LW-04 | Access controls and document lifecycle | LW-02, LW-03 | Planned | Verify isolation before using any private data |
 | LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Planned | Exercise provider failure and citation checks |
 | LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | Planned | Test a case from finding to resolution |
@@ -26,15 +26,11 @@ Use **Planned → Ready → In progress → In review → Done**. Use **Blocked*
 
 ## Session handoff
 
-**2026-12-23 · LW-02 in review.** PR #2 merged into fork main at 2825bde. Branch `2-document-intake` adds citations, conflict handling and independent DOCX and OCR settings. Deploy matching worker and web versions together. Older responses lack the required document digest and review list.
-
-**Verification.** The root check passed with 95 shared and 56 web tests. Worker type checks and 66 worker tests passed with both optional readers enabled. The production build passed. Playwright ran 23 development cases and 15 built-demo cases using separately installed Chromium. DOCX and scan checks covered enabled and disabled settings. Live NVIDIA, the deployed proxy and the connected database remain unverified.
+**2026-12-23 · LW-03 in review.** PR #4 connects authorized intake, explicit schedule replacement and saved portfolio comparisons. A separate reviewer sees the original conflict go stale before a rerun. Activity & audit retains the previous snapshot. The database tests also change a previously nonmatching case and verify that an in-flight comparison cannot commit against the old scope.
 
 **Resume here**
 
-1. Check the LW-02 pull request on this fork. Resolve feedback before merging.
-2. After merge, link the PR, mark LW-02 Done, update the count to 2 of 8 and mark LW-03 Ready.
-3. Trace one authorized synthetic upload through storage and the saved case. Preserve the source hash and review state across reloads. Exercise connected access controls before enabling optional formats there.
+Review PR #4 and mark LW-03 Done once it lands on the fork. Start LW-04 with access isolation and original-file retention. [The local trace](AUTHORIZED-UPLOAD.md) covers synthetic PDFs, disposable SpacetimeDB and deterministic analysis. Production deployment, original downloads and live provider checks remain separate.
 
 **Copy into a new chat**
 
@@ -82,9 +78,9 @@ Before LW-01 the UI could give the same reassuring message for the last two case
 
 ### LW-03 · Persistent portfolio comparisons
 
-- [ ] Connect authorized upload, document record, worker claim, investigation snapshot and stored findings. Keep seeded portfolios clearly labeled and separate.
-- [ ] Compare against the authorized portfolio, exclude self-matches and record the comparison scope and snapshot version. Handle retries without duplicating applications.
-- [ ] Invalidate stale results when documents, relationships or portfolio membership change. Preserve the previous run for audit.
+- [x] Connect authorized upload, document record, worker claim, investigation snapshot and stored findings. Keep seeded portfolios clearly labeled and separate.
+- [x] Compare against the authorized portfolio, exclude self-matches and record the comparison scope and snapshot version. Handle retries without duplicating applications.
+- [x] Invalidate stale results when documents, relationships or portfolio membership change. Preserve the previous run for audit.
 
 **Acceptance** — Upload two synthetic cases sharing an asset, reload in a second authorized session and recover the conflict with evidence. Correct one case and verify that the old result is marked stale before rerunning.
 
@@ -158,3 +154,6 @@ Use synthetic data for development and public demos. A match is a review concern
 - **2026-12-23** — Implemented LW-01a–d and opened [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2). Awaiting review and merge.
 - **2026-12-23** — Confirmed the LW-01 merge and started LW-02 with PDF intake checks and synthetic regression cases.
 - **2026-12-23** — Added LW-02 source passages and independent DOCX and OCR support. Conflicting values require a corrected submission. Browser tests cover both settings.
+- **2026-12-23** — Merged LW-02 and tested a real HTTPS upload, reviewer reload and correction against disposable SpacetimeDB for LW-03.
+- **2026-12-23** — Connected the local HTTPS worker and officer confirmation screen for initial collateral schedules. Added a second-session reviewer test.
+- **2026-12-23** — Verified schedule replacement, stale results and portfolio history in Chromium for PR #4.

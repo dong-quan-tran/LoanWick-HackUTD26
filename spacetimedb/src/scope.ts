@@ -35,8 +35,66 @@ export function relatedSources(store: ReadableDb, application: Application) {
   return [...ids].sort()
 }
 
-export function sourcesMatch(store: ReadableDb, application: Application, snapshot: Pick<InvestigationJob, 'revisions' | 'sources'>) {
+const participates = (app: Application) =>
+  ['submitted', 'reviewing', 'clarification_needed', 'ready_for_release'].includes(app.stage)
+
+function equipment(store: ReadableDb, app: Application) {
+  const identifiers = new Set<string>()
+  let skipped = 0
+  if (participates(app)) for (const claim of store.collateral.applicationId.filter(app.id)) {
+    if (!claim.active) continue
+    const key = claim.identifier.trim().toUpperCase()
+    const supported = /^[A-Z0-9][A-Z0-9-]{0,79}$/.test(key) && key === claim.normalizedIdentifier &&
+      claim.evidenceIds.some(id => {
+        const item = store.evidence.id.find(id)
+        if (!item || item.applicationId !== app.id || !['identifier', 'equipment_identifier'].includes(item.fieldName ?? '') ||
+            item.fieldValue?.trim().toUpperCase() !== key) return false
+        const doc = store.documents.id.find(item.documentId)
+        return doc?.current && doc.version === item.documentVersion && doc.applicationId === app.id
+      })
+    if (supported) identifiers.add(key)
+    else skipped++
+  }
+  return { identifiers, skipped }
+}
+
+export function captureComparison(store: ReadableDb, app: Application, id: string) {
+  const target = equipment(store, app)
+  const targetComparable = target.identifiers.size > 0
+  const members = Array.from(store.applications.organizationId.filter(app.organizationId))
+    .filter(other => other.id !== app.id)
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map(other => {
+      const candidate = equipment(store, other)
+      return {
+        applicationId: other.id, collateralRevision: other.collateralRevision, active: participates(other),
+        comparable: targetComparable && candidate.identifiers.size > 0,
+        matched: [...candidate.identifiers].some(key => target.identifiers.has(key)), skipped: candidate.skipped,
+      }
+    })
+  return { id, targetComparable, targetSkipped: target.skipped, members }
+}
+
+export function comparisonId(job: Pick<InvestigationJob, 'id' | 'claimEpoch'>) {
+  return `${job.id}-${job.claimEpoch}`
+}
+
+type Tracked = Pick<InvestigationJob, 'revisions' | 'sources'> &
+  (Pick<InvestigationJob, 'id' | 'claimEpoch'> | { jobId: string })
+
+export function sourcesMatch(store: ReadableDb, application: Application, snapshot: Tracked) {
   if (!matchesRevisions(application, snapshot.revisions)) return false
+  const job = 'jobId' in snapshot ? store.investigationJobs.id.find(snapshot.jobId) : snapshot
+  const comparison = job && store.comparisons.id.find(comparisonId(job))
+  // Legacy jobs have no recorded scope and must be rerun.
+  if (!comparison) return false
+  const members = Array.from(store.applications.organizationId.filter(application.organizationId))
+    .filter(other => other.id !== application.id)
+  if (members.length !== comparison.members.length || comparison.members.some(member => {
+    const other = store.applications.id.find(member.applicationId)
+    return !other || other.organizationId !== application.organizationId || participates(other) !== member.active ||
+      other.collateralRevision !== member.collateralRevision
+  })) return false
   const sourceIds = relatedSources(store, application)
   return sourceIds.length === snapshot.sources.length && snapshot.sources.every((source, index) => {
     const current = store.applications.id.find(source.applicationId)

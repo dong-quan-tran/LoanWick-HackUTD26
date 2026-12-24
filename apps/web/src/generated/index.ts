@@ -42,6 +42,7 @@ import ChangePaymentInstructionsReducer from "./change_payment_instructions_redu
 import ClaimInvestigationReducer from "./claim_investigation_reducer";
 import ClaimUploadReducer from "./claim_upload_reducer";
 import CompleteInvestigationReducer from "./complete_investigation_reducer";
+import ConfirmScheduleReducer from "./confirm_schedule_reducer";
 import CreateApplicationReducer from "./create_application_reducer";
 import CreateClarificationDraftReducer from "./create_clarification_draft_reducer";
 import CreateMatchCandidateReducer from "./create_match_candidate_reducer";
@@ -289,6 +290,7 @@ const reducersSchema = __reducers(
   __reducerSchema("claim_investigation", ClaimInvestigationReducer),
   __reducerSchema("claim_upload", ClaimUploadReducer),
   __reducerSchema("complete_investigation", CompleteInvestigationReducer),
+  __reducerSchema("confirm_schedule", ConfirmScheduleReducer),
   __reducerSchema("create_application", CreateApplicationReducer),
   __reducerSchema("create_clarification_draft", CreateClarificationDraftReducer),
   __reducerSchema("create_match_candidate", CreateMatchCandidateReducer),

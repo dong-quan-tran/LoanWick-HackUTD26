@@ -4,9 +4,24 @@ import { createServer, type ServerOptions } from 'node:https'
 import { TLSSocket } from 'node:tls'
 import type { DbConnection } from '../bindings'
 
+export class ScheduleReviewRequired extends Error {}
+
 type AttachArgs = Parameters<DbConnection['reducers']['attachDocument']>[0]
 type StoredDocument = Omit<AttachArgs, 'grantId' | 'claimId' | 'byteLength' | 'documentId' | 'sha256'>
-type StoreDocument = (input: {
+export type StoreDocument = (input: {
+  contentType: string
+  // Only the validated pre-claim scope. Never forward the capability or its hash.
+  authorizedGrant: {
+    id: string
+    status: 'ready'
+    applicationId: string
+    requestId?: string
+    documentType: string
+    uploaderId: string
+    applicationRevision: number
+    expiresAtMs: number
+    maxBytes: number
+  }
   documentId: string
   applicationId: string
   requestId?: string
@@ -107,6 +122,12 @@ export function createUploadServer(
       reply(response, 413, { error: 'INVALID_UPLOAD_SIZE' })
       return
     }
+    const authorizedGrant = {
+      id: grant.id, status: grant.status, applicationId: grant.applicationId,
+      ...(grant.requestId === undefined ? {} : { requestId: grant.requestId }),
+      documentType: grant.documentType, uploaderId: grant.uploaderId,
+      applicationRevision: grant.applicationRevision, expiresAtMs: Number(grant.expiresAt.toMillis()), maxBytes: grant.maxBytes,
+    } as const
     const claimId = randomUUID()
     try {
       await worker.reducers.claimUpload({ grantId, claimId, applicationId, requestId, documentType, byteLength })
@@ -127,14 +148,20 @@ export function createUploadServer(
     }
     const documentId = randomUUID()
     const sha256 = createHash('sha256').update(bytes).digest('hex')
-    const stored = await storeDocument({ documentId, applicationId, requestId, documentType, uploaderId: grant.uploaderId, bytes, sha256 })
+    const stored = await storeDocument({
+      documentId, applicationId, requestId, documentType, uploaderId: grant.uploaderId, bytes, sha256,
+      contentType: header(request, 'content-type') ?? 'application/octet-stream',
+      authorizedGrant,
+    })
     await worker.reducers.attachDocument({ ...stored, grantId, claimId, byteLength, documentId, sha256 })
     reply(response, 201, { documentId })
   }
 
   const handle = (request: IncomingMessage, response: ServerResponse) => {
-    void upload(request, response).catch(() => {
-      if (!response.headersSent && !response.destroyed) reply(response, 500, { error: 'UPLOAD_FAILED' })
+    void upload(request, response).catch(error => {
+      if (response.headersSent || response.destroyed) return
+      if (error instanceof ScheduleReviewRequired) reply(response, 422, { error: 'SCHEDULE_REVIEW_REQUIRED' })
+      else reply(response, 500, { error: 'UPLOAD_FAILED' })
     })
   }
   const server = createServer({ requestTimeout: 30_000, headersTimeout: 10_000, ...options }, handle)

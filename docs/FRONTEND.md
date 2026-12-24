@@ -14,7 +14,7 @@ Local file checks validate size, format markers and SHA-256. Only the explicit s
 
 Run `npm run test:e2e:service` after installing Playwright Chromium. The suite starts Vite preview on port 5188 and a local fixture worker on 18787. It routes browser requests to the worker, with controlled response changes for failure cases. It does not exercise a deployed proxy, live provider or database.
 
-`LiveAdapter.uploadContract` uses officer application scope, `supporting_document`, optional request ID omitted, and the existing single-use HTTPS capability protocol. Enable `VITE_CONTRACT_UPLOAD_ENABLED=true` only after the configured worker privately stores and extracts PDF/DOCX. The client waits for matching owned document metadata/hash, reconciles uncertain attempts, and refuses blind replay. The screen requests a live investigation only after the stored contract's extraction succeeds; messages come from actual document/job/tool projections. Failed/unsupported extraction and worker failures stay visible. No PDF/DOCX worker service or model verification has been exercised here.
+The [connected schedule workflow](AUTHORIZED-UPLOAD.md) uses an officer grant for a `collateral_schedule` without a borrower request. Enable `VITE_CONTRACT_UPLOAD_ENABLED=true` with a matching worker origin and identity. The officer checks the saved PDF excerpts and digest before confirming the claim. The live job is requested only after the claim appears in the database. Missing identifiers or ownership statements require a corrected schedule. Connected intake accepts text PDFs.
 
 `apps/web` is a React/Vite/TypeScript application with an evidence-first staff workspace, application portfolio, borrower view, clarification preview/send, human decisions, review checks, payment changes, tool activity, audit history, and simulated release.
 
@@ -49,20 +49,21 @@ Current captures under repository-root `.impeccable/review/` include `dashboard-
 
 ## Repeatable real database browser check
 
-Use an isolated checkout of Person 4's source-backed test branch at `c4d78e8af25d4343b464fbb1e3f3189169a1b986`, which contains Person 2's `09288eb` database interface. In that checkout, install its dependencies with `npm ci` and `npm ci --prefix spacetimedb`. Keep this frontend checkout on `1-frontend`; no combined branch merge is required. Obtain the official portable SpacetimeDB 2.14.0 CLI and standalone server, with both executables in the same directory, then run from this frontend repository:
+Install dependencies with `npm ci` and `npm ci --prefix spacetimedb` in the same checkout. Use the SpacetimeDB 2.14.0 CLI and standalone server, OpenSSL and Playwright Chromium. Run from the repository root.
 
 ```sh
-export LOANWICK_WEB_DATABASE_SOURCE=/absolute/path/to/isolated-database-checkout
+export LOANWICK_WEB_DATABASE_SOURCE="$PWD"
 export LOANWICK_SPACETIME_CLI=/absolute/path/to/spacetimedb-cli
 npm run test:e2e:database
 ```
 
 On Windows, use the corresponding `.exe` CLI path and environment-variable syntax. `LOANWICK_SPACETIME_SERVER` can select a separately stored standalone executable.
 
-The launcher builds both checkouts' shared packages, creates temporary signing keys and a new in-memory database on a free loopback port, provisions separate synthetic identities, starts the live frontend, runs one multi-session Playwright workflow, and stops its own server. It does not change an existing database/server. Tokens remain in the ignored backend session file and test-process memory; each browser context receives only its role's token. Browser tracing/video/failure screenshots are disabled during credential entry, and launcher output redacts the generated tokens. Successful source/review/release captures contain no credentials.
+The launcher builds the shared packages, creates temporary signing keys and a new in-memory database on a free loopback port, provisions separate synthetic identities, starts the live frontend, runs two multi-session Playwright workflows, and stops its own server. It does not change an existing database/server. Tokens remain in the ignored backend session file and test-process memory; each browser context receives only its role's token. Browser tracing/video/failure screenshots are disabled during credential entry, and launcher output redacts the generated tokens. Successful source/review/release captures contain no credentials.
 
-Executed successfully on macOS arm64 with Node 26.12.0 and CLI/server/SDK 2.14.0. CI is configured to run this check on Node 24/Linux against the same pinned backend commit; that CI result is not claimed here. This check verifies:
+The connected tests run against the database module from this checkout.
 
+- An officer uploads schedules through local HTTPS, corrects disputed evidence and explicitly replaces one schedule. A separate reviewer sees the saved conflict turn stale before rerunning, then verifies the new scope and previous comparison in Activity & audit.
 - Officer/reviewer subscriptions render eight real applications. A separate borrower receives its own sent request; another borrower cannot load that case or request. A fresh borrower login prioritizes applications with sent requests. The own-case selector contains only borrower-authorized summaries, updates pending counts, recovers from an unavailable case, and preserves unsent response text in memory while switching applications. A 390px capture, 1280px capture, and a third automated WCAG AA scan cover that selector; no token or response draft is persisted in web storage.
 - A UI-created live job receives a terminal `MODEL_UNAVAILABLE` result from the test driver and displays failure. No provider call or success is invented.
 - The authenticated worker test driver runs Person 4's actual deterministic checks in **fixture execution mode** and waits for accepted terminal outcomes. Both ownership-conflict documents, stored hashes, versions, excerpts, and exact line locators agree with the published source files and rendered evidence panels. Original-source download remains visibly unavailable.
@@ -70,7 +71,7 @@ Executed successfully on macOS arm64 with Node 26.12.0 and CLI/server/SDK 2.14.0
 - On the clean control case, current reviews permit release; a payment instruction update stales payment/document reviews. A direct reducer call also rejects release. A fresh deterministic investigation and reverified checks permit one simulated release; same-key retry, different-key rejection, and reconnect persistence are checked.
 - Explicit disconnect clears the displayed case and credential form. Web storage contains no session tokens. This is browser integration evidence, not a comprehensive authorization or concurrency audit.
 
-The test-only driver imports Person 4's bridge in Node from the isolated checkout. Neither its worker identity nor its implementation enters the web bundle. This does not prove Person 3's model loop, document transport, extraction, or corrected-document resolution. The ten-test browser suite used for this historical integration check was independent of the database tooling; the current frontend suite has 21 tests.
+The test driver runs the database bridge in Node. Its worker identity stays outside the web bundle. Live model calls and deployed storage remain untested.
 
 ## Fixture demo sequence
 
@@ -98,7 +99,7 @@ Components import public workspace packages. Database-specific ID encoding, bigi
 
 Start the live app with `npm run dev:web:live` at http://127.0.0.1:5174 and use Person 2's database endpoint (the documented local setup uses port 4310), database name, and **one individual token** in the connection form. Tokens remain in memory. Do not import the multi-user sessions file into the browser. The server supplies the role and organization; the live UI has no demo identity selector. Connection failures never activate fixtures.
 
-To enable the browser upload client, configure the public `VITE_UPLOAD_ORIGIN` and `VITE_UPLOAD_WORKER_ID` values in the web app's local environment and restart Vite. The origin must use HTTPS with a browser-trusted certificate. Person 3 must run Person 2's handler with this app's exact origin allowed. The browser generates a 32-byte capability, sends only its SHA-256 digest to `authorizeUpload`, correlates the server grant, and posts the File with scoped `X-Upload-*` headers and no user database token/cookies. The browser supplies Content-Length. Success waits for the grant's attached document ID and own-case metadata. Failed or uncertain responses revoke/reconcile the grant rather than blindly replaying the body. Raw capability secrets are never stored or logged. Authorization revocation and connection loss abort active requests. Unknown attempts retain only non-secret grant ID/digest metadata; the UI blocks new files until explicit reconciliation. Restored server grants also require reconciliation after a reload. This client is unit-tested against the published protocol; it has not been exercised against a running worker service here.
+To enable the browser upload client, configure the public `VITE_UPLOAD_ORIGIN` and `VITE_UPLOAD_WORKER_ID` values in the web app's local environment and restart Vite. The origin must use HTTPS with a browser-trusted certificate. Run the local intake service with this app’s exact origin allowed. The browser generates a 32-byte capability, sends only its SHA-256 digest to `authorizeUpload`, correlates the server grant, and posts the File with scoped `X-Upload-*` headers and no user database token/cookies. The browser supplies Content-Length. Success waits for the grant's attached document ID and own-case metadata. Failed or uncertain responses revoke/reconcile the grant rather than blindly replaying the body. Raw capability secrets are never stored or logged. Authorization revocation and connection loss abort active requests. Unknown attempts retain only non-secret grant ID/digest metadata; the UI blocks new files until explicit reconciliation. Restored server grants also require reconciliation after a reload. The connected browser suite uses a disposable local HTTPS endpoint.
 
 Before calling the live frontend complete:
 
@@ -106,7 +107,7 @@ Before calling the live frontend complete:
 | --- | --- |
 | Person 2 | Revalidate against the final database commit. Local browser coverage now proves separate role sessions, correlated workflow writes, stale-investigation/review gates, direct-call rejection, and one persisted release; the owner's comprehensive authorization/concurrency suite remains separate. |
 | Person 2 | Add authorized draft-update support for message and requested document type, with the sent content bound to the reviewed draft. The current backend supports standard templates, so the live UI exposes that limitation and never substitutes edited copy. Regenerate bindings rather than hand-editing them. |
-| Person 3 | Run and wire the supplied HTTPS upload handler with storage/extraction and a worker identity. The frontend client implements the current capability protocol; actual worker-service execution remains pending. `LiveAdapter` accepts a typed `DocumentTransport` for source retrieval. No download protocol is supplied on the inspected branch, so opening original live source bytes reports unavailable; no guessed endpoint or fake source is returned. |
+| Person 3 | The local intake service connects the HTTPS handler to private storage and worker extraction. Production deployment remains pending. `LiveAdapter` accepts a typed `DocumentTransport` for source retrieval. No download protocol is supplied on the inspected branch, so opening original live source bytes reports unavailable; no guessed endpoint or fake source is returned. |
 | Person 3 | Prove a worker claims a real investigation, persists actual tool events and accepted findings, processes the supported JSON/CSV response, and reports actual provider/model metadata. A standalone live clock smoke does not satisfy this gate. |
 | Persons 2–4 | Recheck mapping against the final database commit and shared schemas; retain server-supplied blockers and source currentness. Prove the full flow with distinct authenticated sessions. |
 
@@ -134,4 +135,4 @@ Next shared integration: Person 3 should consume Person 4's authorized database 
 
 Merged team `main` at `e31a782` into `1-frontend` in `dbe2928`, retaining the simplified contract screen. This brings the published database, analysis bridge, worker workspace, and root lockfile into the same checkout. After clean dependency installation, `npm run check`, the worker typecheck and 13 tests, both web builds, all ten browser tests, and the disposable database browser workflow passed. The database browser workflow used this checkout itself as `LOANWICK_WEB_DATABASE_SOURCE`, rather than an external copy. The total unit count is 137 (95 shared/bridge/seed, 29 web, 13 worker).
 
-Person 3's branch remains at `21b94f0`; its worker still does not accept or extract contracts or consume database investigations. The integrated workspace and passing frontend tests do not establish real PDF/DOCX processing. Keep `VITE_CONTRACT_UPLOAD_ENABLED` disabled until that service is implemented and exercised with authorized sessions.
+Use the [local HTTPS setup](AUTHORIZED-UPLOAD.md) for this fork. Keep connected upload disabled outside the tested local environment until the deployment has been verified.

@@ -27,6 +27,12 @@ describe('Person 2 HTTPS capability contract', () => {
     expect(await uploadWithCapability({ origin: scope.origin, applicationId: scope.applicationId, documentType: 'supporting_document', workerUserId: scope.workerUserId, file: new File(['synthetic transport bytes'], `contract.${extension}`), format: 'contract', port: db, fetcher })).toBe('document-1');
     expect(db.create.mock.calls[0]![0].requestId).toBeUndefined();
   });
+  test('reports a rejected schedule only after confirming revocation', async () => {
+    const db = port();
+    const fetcher = vi.fn(async () => new Response(null, { status: 422 }));
+    await expect(uploadWithCapability({ ...scope, file: file(), port: db, fetcher })).rejects.toThrow(/corrected/);
+    expect(db.revoke).toHaveBeenCalledOnce();
+  });
   test('hashes 32 random bytes and does not reuse capabilities', async () => {
     const a = await createUploadCapability(); const b = await createUploadCapability();
     expect(a.secret).toMatch(/^[0-9a-f]{64}$/); expect(a.secretHash).toMatch(/^[0-9a-f]{64}$/); expect(a.secret).not.toBe(b.secret);
