@@ -2,6 +2,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer, type ServerOptions } from 'node:https'
 import { TLSSocket } from 'node:tls'
+import { readOriginal } from '../../apps/worker/src/extraction/intake.js'
 import type { DbConnection } from '../bindings'
 
 export class ScheduleReviewRequired extends Error {}
@@ -59,10 +60,11 @@ async function readBytes(request: IncomingMessage, byteLength: number) {
 
 // Connect with the service's worker identity and subscribe to worker_upload_grants before serving requests.
 export function createUploadServer(
-  { allowedOrigin, ...options }: ServerOptions & { allowedOrigin?: string }, worker: DbConnection, storeDocument: StoreDocument,
+  { allowedOrigin, originalRoot, ...options }: ServerOptions & { allowedOrigin?: string; originalRoot?: string | undefined }, worker: DbConnection, storeDocument: StoreDocument,
 ) {
   async function upload(request: IncomingMessage, response: ServerResponse) {
-    if (request.url !== '/documents/upload') {
+    const download = request.url === '/documents/original' && originalRoot
+    if (!download && request.url !== '/documents/upload') {
       reply(response, 404, { error: 'NOT_FOUND' })
       return
     }
@@ -81,7 +83,7 @@ export function createUploadServer(
       if (request.method === 'OPTIONS') {
         response.writeHead(204, {
           'access-control-allow-methods': 'POST',
-          'access-control-allow-headers': 'content-type, x-upload-grant, x-upload-secret, x-application-id, x-request-id, x-document-type',
+          'access-control-allow-headers': 'content-type, x-upload-grant, x-upload-secret, x-application-id, x-request-id, x-document-type, x-download-secret',
         })
         response.end()
         return
@@ -89,6 +91,24 @@ export function createUploadServer(
     }
     if (request.method !== 'POST') {
       reply(response, 405, { error: 'METHOD_NOT_ALLOWED' })
+      return
+    }
+    if (download) {
+      const secret = header(request, 'x-download-secret')
+      if (!secret || !/^[a-f0-9]{64}$/.test(secret) || request.headers.cookie) return denies(response)
+      const secretHash = createHash('sha256').update(Buffer.from(secret, 'hex')).digest('hex')
+      const grant = [...worker.db.workerDownloads.iter()].find(row => row.secretHash === secretHash)
+      if (!grant) return denies(response)
+      try {
+        const bytes = readOriginal(download, grant, Date.now())
+        if (request.headers.expect === '100-continue') response.writeContinue()
+        await worker.reducers.consumeDownload({ secretHash, documentId: grant.documentId })
+        response.writeHead(200, {
+          'cache-control': 'no-store', 'content-type': 'application/octet-stream',
+          'content-disposition': 'attachment', 'x-content-type-options': 'nosniff', 'content-length': bytes.length,
+        })
+        response.end(bytes)
+      } catch { denies(response) }
       return
     }
     const grantId = header(request, 'x-upload-grant')

@@ -1,4 +1,4 @@
-import { cleanupRevokedUploads } from '../../apps/worker/src/extraction/intake.js'
+import { cleanupRevokedUploads, purgeExpiredOriginals } from '../../apps/worker/src/extraction/intake.js'
 import { readFileSync } from 'node:fs'
 import { once } from 'node:events'
 import { DbConnection } from '../bindings'
@@ -29,19 +29,20 @@ async function start() {
   const worker = await new Promise<DbConnection>((resolve, reject) => {
     DbConnection.builder().withUri(endpoint.origin).withDatabaseName(config.database).withToken(token)
       .onConnect(client => client.subscriptionBuilder().onApplied(() => resolve(client))
-        .onError(() => reject(new Error('Worker subscription failed'))).subscribe(['SELECT * FROM worker_upload_grants']))
+        .onError(() => reject(new Error('Worker subscription failed'))).subscribe(['SELECT * FROM worker_upload_grants', 'SELECT * FROM worker_downloads']))
       .onConnectError(() => reject(new Error('Worker connection failed'))).build()
   })
   const reconcile = () => {
     try {
+      purgeExpiredOriginals(root, Date.now(), worker.db.workerUploadGrants.iter())
       cleanupRevokedUploads(root, Date.now(), worker.db.workerUploadGrants.iter())
     } catch {
-      console.warn('Staging cleanup incomplete. Will retry in one hour.')
+      console.warn('Document cleanup incomplete. Will retry in one hour.')
     }
   }
   reconcile()
   const timer = setInterval(reconcile, 60 * 60 * 1000).unref()
-  const server = createUploadServer({ key, cert, allowedOrigin: origin.origin }, worker, store)
+  const server = createUploadServer({ key, cert, originalRoot: root, allowedOrigin: origin.origin }, worker, store)
   server.once('close', () => clearInterval(timer))
   server.listen(port, '127.0.0.1')
   await once(server, 'listening')

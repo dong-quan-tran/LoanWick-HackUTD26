@@ -23,7 +23,7 @@ const staffViews = ['staff_applications', 'staff_documents', 'staff_evidence', '
   'staff_clarifications', 'staff_responses', 'staff_reviews', 'staff_readiness', 'staff_releases', 'staff_audit_events', 'my_upload_grants']
 const borrowerViews = ['borrower_applications', 'borrower_clarifications', 'borrower_documents', 'borrower_own_responses',
   'my_upload_grants', 'staff_applications', 'staff_findings', 'staff_evidence']
-const workerViews = ['worker_available_jobs', 'worker_snapshots', 'worker_job_outcomes', 'worker_upload_grants', 'staff_evidence']
+const workerViews = ['worker_downloads', 'worker_available_jobs', 'worker_snapshots', 'worker_job_outcomes', 'worker_upload_grants', 'staff_evidence']
 
 async function eventually<T>(read: () => T | undefined | false, description: string): Promise<T> {
   const deadline = Date.now() + 5000
@@ -205,6 +205,13 @@ test('LoanWick policy and live views on a real SpacetimeDB server', { timeout: 4
     await ops.sendClarification({ requestId })
     const request = await eventually(() => [...borrowerA.client.db.borrowerClarifications.iter()].find(row => row.id === requestId), 'borrower request')
     assert.ok(!('findingId' in request))
+    assert.equal(request.borrowerSafeMessage, 'Please confirm the equipment you intend to pledge and provide an updated schedule or proof of ownership.')
+    assert.equal(request.applicationId, case1)
+    assert.ok(!('evidenceIds' in request) && !('relatedApplicationIds' in request))
+    assert.ok([...borrowerA.client.db.borrowerApplications.iter()].every(a => a.id !== case2))
+    assert.ok([...borrowerA.client.db.borrowerDocuments.iter()].every(d => d.applicationId !== case2 && !('storageKey' in d)))
+    assert.equal([...borrowerA.client.db.staffEvidence.iter()].length, 0)
+    assert.equal([...borrowerA.client.db.staffFindings.iter()].length, 0)
     assert.equal([...borrowerB.client.db.borrowerClarifications.iter()].length, 0)
     const rerun = await requestJob(case1, 'dedup-with-open-clarification')
     await workerA.client.reducers.claimInvestigation({ jobId: rerun.id, leaseSeconds: 90 })
@@ -248,6 +255,18 @@ test('LoanWick policy and live views on a real SpacetimeDB server', { timeout: 4
     await assert.rejects(workerA.client.reducers.attachDocument({ ...attachment, claimId: 'another-claim' }), /INVALID_STATE/)
     await assert.rejects(workerA.client.reducers.attachDocument({ ...attachment, byteLength: claim.byteLength + 1 }), /INVALID_STATE/)
     await workerA.client.reducers.attachDocument(attachment)
+    const download = { documentId: attachment.documentId, version: 2, ttlSeconds: 30, secretHash: (await createUploadCapability()).secretHash }
+    await assert.rejects(borrowerB.client.reducers.authorizeDownload(download), /NOT_FOUND_OR_FORBIDDEN/)
+    await assert.rejects(workerA.client.reducers.authorizeDownload(download), /UNAUTHORIZED/)
+    await assert.rejects(borrower.authorizeDownload({ ...download, version: 99 }), /NOT_FOUND_OR_FORBIDDEN/)
+    await admin.client.reducers.assignDemoUser({ identity: otherOfficer.identity, id: 'other-officer', role: 'officer',
+      organizationId: 'other-org', displayName: 'other-officer', active: true })
+    await assert.rejects(otherOfficer.client.reducers.authorizeDownload(download), /NOT_FOUND_OR_FORBIDDEN/)
+    await borrower.authorizeDownload(download)
+    const consume = { documentId: download.documentId, secretHash: download.secretHash }
+    await assert.rejects(workerB.client.reducers.consumeDownload(consume), /NOT_FOUND_OR_FORBIDDEN/)
+    await workerA.client.reducers.consumeDownload(consume)
+    await assert.rejects(workerA.client.reducers.consumeDownload(consume), /NOT_FOUND_OR_FORBIDDEN/)
     await assert.rejects(workerA.client.reducers.attachDocument(attachment), /INVALID_STATE/)
     await borrower.submitBorrowerResponse({ requestId, message: 'We removed the forklift from the schedule.', documentIds: [attachment.documentId] })
     await eventually(() => [...officer.client.db.staffResponses.iter()].find(row => row.requestId === requestId), 'officer sees response')
@@ -504,6 +523,14 @@ test('LoanWick policy and live views on a real SpacetimeDB server', { timeout: 4
     await workerA.client.reducers.claimUpload({ ...saved, applicationId: case4, documentType: scope.documentType })
     await workerA.client.reducers.attachDocument({ ...saved, documentId: 'saved-receipt', sha256: 'b'.repeat(64),
       displayFilename: 'receipt.pdf', storageKey: 'saved-receipt', extractionStatus: 'unsupported', evidence: [] })
+    const firstRead = { documentId: 'saved-receipt', secretHash: (await createUploadCapability()).secretHash }
+    await ops.authorizeDownload({ ...firstRead, version: 1, ttlSeconds: 30 })
+    await workerA.client.reducers.consumeDownload(firstRead)
+    await assert.rejects(borrowerB.client.reducers.authorizeDownload({ ...firstRead, version: 1, ttlSeconds: 30 }), /NOT_FOUND_OR_FORBIDDEN/)
+    const expired = { documentId: 'saved-receipt', version: 1, ttlSeconds: 1, secretHash: (await createUploadCapability()).secretHash }
+    await ops.authorizeDownload(expired)
+    await delay(1100)
+    await assert.rejects(workerA.client.reducers.consumeDownload({ documentId: expired.documentId, secretHash: expired.secretHash }), /NOT_FOUND_OR_FORBIDDEN/)
     const independent = await issueUpload(officer.client, { ...scope, workerUserId: 'worker-b' })
     for (const [identity, id, role] of [[workerA.identity, 'worker-a', 'worker'], [officer.identity, 'officer', 'officer']] as const) {
       const setActive = (active: boolean) => admin.client.reducers.assignDemoUser({
@@ -514,11 +541,16 @@ test('LoanWick policy and live views on a real SpacetimeDB server', { timeout: 4
       const claim = { grantId: claimed.id, applicationId: case4, documentType: scope.documentType,
         claimId: 'deactivate-' + id, byteLength: 1 }
       await workerA.client.reducers.claimUpload(claim)
+      const original = { documentId: 'saved-receipt', secretHash: (await createUploadCapability()).secretHash }
+      await ops.authorizeDownload({ ...original, version: 1, ttlSeconds: 60 })
       await setActive(false)
+      await assert.rejects(ops.authorizeDownload({ ...original, version: 1, ttlSeconds: 30 }), /UNAUTHORIZED|NOT_FOUND_OR_FORBIDDEN/)
+      await assert.rejects(workerA.client.reducers.consumeDownload(original), /UNAUTHORIZED|NOT_FOUND_OR_FORBIDDEN/)
       await setActive(false)
       await eventually(() => role === 'worker' ? ![...workerA.client.db.workerUploadGrants.iter()].length
         : ![...officer.client.db.staffDocuments.iter()].length, 'disabled session loses access')
       await setActive(true)
+      await assert.rejects(workerA.client.reducers.consumeDownload(original), /NOT_FOUND_OR_FORBIDDEN/)
       for (const grant of [pending, claimed]) {
         await eventually(() => grants().some(row => row.id === grant.id && row.status === 'revoked'), 'revoked receipt')
         const events = () => [...reviewer.client.db.staffAuditEvents.iter()].filter(event =>

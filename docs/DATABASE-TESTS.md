@@ -46,6 +46,6 @@ Legacy collateral needs an explicit asset namespace. Finding keys are hashed to 
 
 The worker projection has no review history, so payment/readiness state remains authoritative on the server. The supplied HTTPS upload handler is now tested end to end: secret-hash authorization, grant claim before body acceptance, real bytes staged in private temporary storage, fixture JSON extraction, database attachment, and replay rejection. Tests use a locally trusted certificate and never forward a user database token. The connected PDF workflow covers confirmation retries, explicit replacement, stale results and changes in coverage from four to five of seven other applications. Chromium separately verifies history across officer and reviewer sessions.
 
-This branch combines unmerged database work for validation. Keep the draft PR separate until the database owner is ready.
+The policy suite checks borrower message content and case isolation, role reassignment denial, grant expiry, single use and deactivation in an existing session. The HTTPS tests compare original bytes and check the access audit. The connected browser suite downloads an officer-uploaded PDF as a reviewer and compares the file byte for byte. Worker intake tests cover the separate [retention rules](AUTHORIZED-UPLOAD.md#retention-and-cleanup).
 
 CI exposed independent subscription timing: a worker terminal outcome can arrive before the officer view refreshes. The bridge waits for the accepted job ID and current finding revision before checking the officer projection.

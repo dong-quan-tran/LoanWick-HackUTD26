@@ -8,6 +8,7 @@ import { type Infer as __Infer } from "spacetimedb";
 // Import all reducer arg schemas
 import AssignDemoUserReducer from "../assign_demo_user_reducer";
 import AttachDocumentReducer from "../attach_document_reducer";
+import AuthorizeDownloadReducer from "../authorize_download_reducer";
 import AuthorizeUploadReducer from "../authorize_upload_reducer";
 import CancelInvestigationReducer from "../cancel_investigation_reducer";
 import ChangePaymentInstructionsReducer from "../change_payment_instructions_reducer";
@@ -15,6 +16,7 @@ import ClaimInvestigationReducer from "../claim_investigation_reducer";
 import ClaimUploadReducer from "../claim_upload_reducer";
 import CompleteInvestigationReducer from "../complete_investigation_reducer";
 import ConfirmScheduleReducer from "../confirm_schedule_reducer";
+import ConsumeDownloadReducer from "../consume_download_reducer";
 import CreateApplicationReducer from "../create_application_reducer";
 import CreateClarificationDraftReducer from "../create_clarification_draft_reducer";
 import CreateMatchCandidateReducer from "../create_match_candidate_reducer";
@@ -36,6 +38,7 @@ import SubmitBorrowerResponseReducer from "../submit_borrower_response_reducer";
 
 export type AssignDemoUserParams = __Infer<typeof AssignDemoUserReducer>;
 export type AttachDocumentParams = __Infer<typeof AttachDocumentReducer>;
+export type AuthorizeDownloadParams = __Infer<typeof AuthorizeDownloadReducer>;
 export type AuthorizeUploadParams = __Infer<typeof AuthorizeUploadReducer>;
 export type CancelInvestigationParams = __Infer<typeof CancelInvestigationReducer>;
 export type ChangePaymentInstructionsParams = __Infer<typeof ChangePaymentInstructionsReducer>;
@@ -43,6 +46,7 @@ export type ClaimInvestigationParams = __Infer<typeof ClaimInvestigationReducer>
 export type ClaimUploadParams = __Infer<typeof ClaimUploadReducer>;
 export type CompleteInvestigationParams = __Infer<typeof CompleteInvestigationReducer>;
 export type ConfirmScheduleParams = __Infer<typeof ConfirmScheduleReducer>;
+export type ConsumeDownloadParams = __Infer<typeof ConsumeDownloadReducer>;
 export type CreateApplicationParams = __Infer<typeof CreateApplicationReducer>;
 export type CreateClarificationDraftParams = __Infer<typeof CreateClarificationDraftReducer>;
 export type CreateMatchCandidateParams = __Infer<typeof CreateMatchCandidateReducer>;

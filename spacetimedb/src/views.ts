@@ -244,3 +244,15 @@ export const workerUploadGrants = db.view({ name: 'worker_upload_grants', public
     ctx.db.applications.id.find(grant.applicationId)?.organizationId === user.organizationId)
     .flatMap(uploadSummaryRows)
 })
+
+const downloadSummary = t.row('DownloadSummary', {
+  secretHash: t.string().primaryKey(), uploadId: t.string(), applicationId: t.string(),
+  documentId: t.string(), sha256: t.string(), expiresAt: t.timestamp(),
+})
+export const workerDownloads = db.view({ name: 'worker_downloads', public: true }, t.array(downloadSummary), ctx => {
+  const worker = ctx.db.users.identity.find(ctx.sender)
+  if (!worker?.active || worker.role !== 'worker') return []
+  return [...ctx.db.downloadGrants.workerIdentity.filter(ctx.sender)]
+    .map(({ secretHash, uploadId, applicationId, documentId, sha256, expiresAt }) =>
+      ({ secretHash, uploadId, applicationId, documentId, sha256, expiresAt }))
+})

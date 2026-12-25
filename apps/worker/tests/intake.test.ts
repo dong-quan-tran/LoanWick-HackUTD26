@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
   MAX_UPLOAD_BYTES,
+  purgeExpiredOriginals, readOriginal, ORIGINAL_RETENTION_MS,
   UNATTACHED_MAX_AGE_MS,
   cleanupUnattachedUploads,
   cleanupRevokedUploads,
@@ -277,6 +278,25 @@ describe("authorized intake", () => {
     expect(cleanupRevokedUploads(dir, UNATTACHED_MAX_AGE_MS - 1, grants)).toEqual([]);
     expect(cleanupRevokedUploads(dir, UNATTACHED_MAX_AGE_MS, grants)).toEqual([keys[0]]);
     for (const key of keys.slice(1)) expect(readAuthorizedDownload(dir, key, "app-case")).toEqual(bytes);
+  });
+
+  it("expires originals at 30 days and deletes only matched attachments and their sidecars", async () => {
+    const dir = root();
+    const bytes = Buffer.from('{"businessName":"Cedar Demo"}');
+    const stored = await upload(dir, bytes, "case.json", "application/json");
+    const other = await upload(dir, bytes, "other.json", "application/json", { grant: grant({ id: "unknown" }) });
+    for (const file of [stored, other]) markUnattachedAge(dir, file.storageKey, 0);
+    const ticket = { uploadId: "grant-1", applicationId: "app-case", sha256: stored.sha256 };
+    const receipt = { id: ticket.uploadId, applicationId: ticket.applicationId, status: "attached", attachedDocumentId: "doc" };
+    expect(readOriginal(dir, ticket, ORIGINAL_RETENTION_MS - 1)).toEqual(bytes);
+    expect(() => readOriginal(dir, { ...ticket, sha256: "0".repeat(64) }, 1)).toThrow();
+    expect(() => readOriginal(dir, { ...ticket, applicationId: "other" }, 1)).toThrow();
+    expect(() => readOriginal(dir, ticket, ORIGINAL_RETENTION_MS)).toThrow();
+    expect(purgeExpiredOriginals(dir, ORIGINAL_RETENTION_MS - 1, [receipt])).toBe(0);
+    expect(purgeExpiredOriginals(dir, ORIGINAL_RETENTION_MS, [{ ...receipt, applicationId: "other" }])).toBe(0);
+    expect(purgeExpiredOriginals(dir, ORIGINAL_RETENTION_MS, [receipt])).toBe(1);
+    expect(readdirSync(dir).sort()).toEqual([other.storageKey, other.storageKey + ".meta.json"]);
+    expect(purgeExpiredOriginals(dir, ORIGINAL_RETENTION_MS, [receipt])).toBe(0);
   });
 
   it("refuses attachment when the application revision moved", async () => {

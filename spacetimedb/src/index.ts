@@ -7,3 +7,4 @@ export {
 export * from './evidence'
 export * from './workflow'
 export * from './views'
+export * from './downloads'

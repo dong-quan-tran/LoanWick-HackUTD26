@@ -170,7 +170,7 @@ test('separate authorized sessions, stored evidence, clarification, stale review
 test('officer replaces a schedule and reviewer sees the stale conflict before a fresh comparison', async ({ browser }) => {
   const { makeTextPdf } = await import('../../../worker/src/extraction/pdf-text');
   const officer = await browser.newPage({ ignoreHTTPSErrors: true }); // Disposable loopback certificate.
-  const reviewer = await browser.newPage();
+  const reviewer = await browser.newPage({ ignoreHTTPSErrors: true }); // Same disposable loopback HTTPS service.
   async function selectCase(application: string) {
     await officer.goto('/verify');
     await officer.getByLabel('Database endpoint').fill(config.endpoint);
@@ -213,6 +213,14 @@ test('officer replaces a schedule and reviewer sees the stale conflict before a 
     const scope = reviewer.getByLabel('Portfolio comparison');
     await expect(scope).toContainText('Current comparison');
     await expect(scope).toContainText('of 7 other applications. Matching equipment IDs on 1 application');
+    const [download] = await Promise.all([
+      reviewer.waitForEvent('download', { timeout: 10000 }),
+      reviewer.getByRole('button', { name: /Download original · collateral schedule/ }).click(),
+    ]);
+    const downloaded = readFileSync(await download.path());
+    expect(downloaded).toEqual(makeTextPdf(['SYNTHETIC DEMO DOCUMENT', 'Equipment serial number: LW-3100',
+      'Demo borrower 3 claims sole and exclusive ownership of the listed equipment.']));
+    await download.delete();
     const original = await scope.locator('small').innerText();
     await selectCase('demo-case-4');
     const correction = makeTextPdf(['identifier: LW-3200', 'exclusiveOwnershipClaim: true']);
