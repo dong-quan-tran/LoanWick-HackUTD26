@@ -8,7 +8,7 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 
 ## Progress tracker
 
-**Updated 2026-12-24 · 3 of 8 milestones complete · In review [LW-04](#lw-04--access-controls-and-document-lifecycle)**
+**Updated 2026-12-25 · 4 of 8 milestones complete · In review [LW-05](#lw-05--evidence-backed-ai-explanations)**
 
 | ID | Deliverable | Depends on | Status | Evidence or next action |
 | --- | --- | --- | --- | --- |
@@ -16,8 +16,8 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 | LW-01 | Accurate results and explicit demo mode | LW-00 | Done | [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2) · Merged at 2825bde |
 | LW-02 | Document intake and source citations | LW-01 | Done | [PR #3](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/3) · Merged at 8034c44 |
 | LW-03 | Persistent portfolio comparisons | LW-01, LW-02 | Done | [PR #4](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/4) · Merged at f44c423 |
-| LW-04 | Access controls and document lifecycle | LW-02, LW-03 | In review | [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5) · Verify checks and merge |
-| LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Planned | Exercise provider failure and citation checks |
+| LW-04 | Access controls and document lifecycle | LW-02, LW-03 | Done | [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5) · Merged at 6c26936 |
+| LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | In review | [Worker behavior](../apps/worker/README.md#finding-explanations) · Review local changes |
 | LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | Planned | Test a case from finding to resolution |
 | LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | Planned | Add tests with each milestone, consolidate here |
 | LW-08 | Reproducible release and demo | LW-07 | Planned | Rehearse deployment and rollback |
@@ -26,13 +26,13 @@ Use **Planned → Ready → In progress → In review → Done**. Use **Blocked*
 
 ## Session handoff
 
-**2026-12-24 · LW-04 in review.** [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5) on `4-upload-revocation` builds on main at `f44c423`. Disabling a reader, uploader or assigned worker cancels their outstanding grants. Reactivation requires fresh authorization. The connected client can download current originals through the [local HTTPS worker](AUTHORIZED-UPLOAD.md). Release requires a fresh permission check and creates an audit event. Use synthetic files only. The demo keeps attached originals for 30 days and removes eligible revoked staging files after 24 hours.
+**2026-12-25 · LW-05 ready for review.** The worker saves deterministic findings independently of optional explanations. Staff see per-finding sources, model, outcome and elapsed time. A provider outage preserves the findings and unsent clarification drafts. Only an officer can send a current request.
 
-**Verification** — Local checks passed with 95 shared, 57 web, 68 worker, 24 disposable database and 40 browser tests, including a byte-for-byte reviewer download. Seed evaluation, type checks and both web builds passed. Publish the matching database module, worker and client together. No external model or production deployment was tested.
+**Verification** — Scripted responses cover valid and invalid citations, including hostile document text. Disposable SpacetimeDB tests cover a stored report, a simulated provider outage, retained evidence, worker-created drafts and refusal to send a stale draft. Chromium covers source visibility when an explanation is rejected. No external model or production service was used.
 
 **Resume here**
 
-Check PR #5 for new commits, reviews and CI results. Once merged, record the main commit, mark LW-04 Done (4 of 8) and move LW-05 to Ready. Start LW-05 with a test that rejects citations outside the validated finding's source IDs while preserving deterministic results.
+Review the local branch `5-evidence-explanations` before publishing. Deploy matching module, generated bindings, web client and worker together. Mark LW-05 Done after merge. Start LW-06 with a complete officer, borrower and reviewer journey.
 
 **Copy into a new chat**
 
@@ -96,9 +96,9 @@ Before LW-01 the UI could give the same reassuring message for the last two case
 
 ### LW-05 · Evidence-backed AI explanations
 
-- [ ] Bind explanations to validated findings and source IDs. Reject unsupported citations and treat uploaded instructions as document content.
-- [ ] Record provider outcome, model used and run time. Bound retries and timeouts. Separate deterministic results from optional generated prose.
-- [ ] Draft clarification questions for officer approval. Keep sending, relationship confirmation and review decisions under human control.
+- [x] Bind explanations to validated findings and source IDs. Reject unsupported citations and treat uploaded instructions as document content.
+- [x] Record provider outcome, model used and run time. Bound retries and timeouts. Separate deterministic results from optional generated prose.
+- [x] Draft clarification questions for officer approval. Keep sending, relationship confirmation and review decisions under human control.
 
 **Acceptance** — Provider outages, invalid citations and conflicting document instructions leave the underlying checks unchanged. Verify connected mode separately with approved synthetic inputs.
 
@@ -161,3 +161,5 @@ Use synthetic data for development and public demos. A match is a review concern
 - **2026-12-23** — Verified schedule replacement, stale results and portfolio history in Chromium for PR #4.
 - **2026-12-23** — Merged LW-03 and started LW-04 with permanent upload grant revocation on account deactivation.
 - **2026-12-24** — Completed LW-04 implementation in [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5). Verified original downloads, revocation in an existing session, borrower isolation and retention cleanup.
+- **2026-12-25** — Merged LW-04 and started LW-05 with exact evidence ID checks for case summaries.
+- **2026-12-25** — Verified LW-05 citation checks, provider failure handling and officer approval with synthetic cases.

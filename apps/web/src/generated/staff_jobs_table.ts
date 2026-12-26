@@ -10,12 +10,16 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 import {
+  ProviderReport,
   RevisionVector,
   ComparisonSummary,
 } from "./types";
 
 
 export default __t.row({
+  get provider() {
+    return __t.option(ProviderReport);
+  },
   get comparison() {
     return __t.option(ComparisonSummary);
   },

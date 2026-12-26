@@ -91,12 +91,14 @@ async function handle(request: IncomingMessage, response: ServerResponse): Promi
 }
 
 async function investigate(snapshot: AnalysisSnapshot) {
-  const config = loadConfig(process.env);
   const publicFindings = (findings: DatabaseFindingInput[]) => presentFindings(snapshot, findings);
+  const config = loadConfig(process.env);
+  const started = Date.now();
+  const deadline = started + Math.min(config.timeoutMs * 2, 120_000);
   let lastError: unknown;
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
+  for (let attempt = 1; attempt <= 2 && Date.now() < deadline; attempt += 1) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), config.timeoutMs);
+    const timer = setTimeout(() => controller.abort(), Math.min(config.timeoutMs, deadline - Date.now()));
     try {
       const result = await runCaseInvestigation({
         provider: createProvider(config),
@@ -110,10 +112,12 @@ async function investigate(snapshot: AnalysisSnapshot) {
         model: result.model,
         tools: result.toolEvents.map((event) => ({ name: event.toolName, status: event.status })),
         ...publicFindings(result.findings),
-        assistantSummary: result.assistantSummary,
+        provider: result.provider,
+        assistantSummary: result.assistantSummary || null,
       };
     } catch (error) {
       lastError = error;
+      if (!(error instanceof WorkerRunError) || !["PROVIDER_ERROR", "TIMEOUT"].includes(error.code)) break;
     } finally {
       clearTimeout(timer);
     }
@@ -130,6 +134,7 @@ async function investigate(snapshot: AnalysisSnapshot) {
     ...publicFindings(await databaseFindings(snapshot)),
     assistantSummary: null,
     explanationError: code,
+    provider: { outcome: code, model: config.executionMode === "live" ? config.nvidiaModel : "fixture", durationMs: Date.now() - started, explanations: [] },
   };
 }
 

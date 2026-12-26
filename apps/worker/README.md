@@ -65,7 +65,15 @@ npm run investigate --workspace @loanwick/worker
 
 `investigate` runs the local demo case unless `SPACETIMEDB_TOKEN` is set. A cloud claim subscribes to `my_user`, `worker_available_jobs`, `worker_snapshots`, and `worker_job_outcomes` before `claimInvestigation`. This machine has no worker-role token, so a live claim against `loanwick-hackutd26-dev` has not been run. `claimEpoch >= 3` is not claimed; the server fails that job as `LEASE_EXHAUSTED`.
 
-Local check: `npm run typecheck --workspace @loanwick/worker` passed, and `npm test --workspace @loanwick/worker` passed 50 tests. Those tests use an in-memory claim client. They do not call the shared database.
+## Finding explanations
+
+The worker computes the findings first. After the collateral and group checks, a live provider returns a JSON array in finding order. Each entry contains a zero-based `index`, a `text` explanation of up to 1,000 characters and a nonempty `evidenceIds` list. The worker assigns each entry its deterministic finding key. A missing entry, duplicate source, unsupported citation or citation from another finding invalidates the optional report. Citation checks establish source membership. Staff still need to review the reasoning against the document.
+
+The local HTTP service allows two attempts within 120 seconds, retrying only timeouts and provider errors. A connected job limits provider work to the shorter of the configured timeout and 90 seconds. The worker retains the deterministic findings on provider failure, timeout or rejected output. It still checks cancellation, lease ownership and source revisions before completion. Configuration and database errors remain separate.
+
+The private report records the provider outcome, model and elapsed milliseconds. Staff receive the report through `staff_jobs`. Failure reports contain the configured model and no generated prose. The worker selects a standard clarification template for each accepted finding. An officer previews and sends the request. A stale finding requires a new investigation.
+
+Run `npm test -w @loanwick/worker` for scripted provider coverage and `npm run test:database:local` for the connected tests on disposable databases. Those tests use synthetic data and do not contact NVIDIA.
 
 ## Job rules
 

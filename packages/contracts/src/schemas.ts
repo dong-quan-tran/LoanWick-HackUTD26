@@ -109,7 +109,13 @@ const ComparisonSummarySchema = z.strictObject({
   version: IdSchema, total: comparisonCount, compared: comparisonCount, matched: comparisonCount, skipped: comparisonCount,
   targetComparable: z.boolean(), current: z.boolean(),
 }).refine(s => s.matched <= s.compared && s.compared <= s.total && (s.targetComparable || !s.compared));
-export const StaffInvestigationJobSchema = InvestigationJobSchema.pick({ id: true, applicationId: true, runKey: true, status: true, executionMode: true, modelId: true, startedAt: true, completedAt: true }).extend({ comparison: ComparisonSummarySchema.optional(), errorCode: z.string().min(1).max(128).nullable(), capturedRevisions: z.array(SourceRevisionSchema).optional(), claimedBy: IdSchema.nullable().optional(), leaseExpiresAt: UtcTimestampSchema.nullable().optional() });
+export const ProviderReportSchema = z.strictObject({
+  outcome: z.string().min(1).max(64), model: z.string().min(1).max(120), durationMs: z.number().int().nonnegative(),
+  explanations: z.array(z.strictObject({
+    findingKey: z.string().min(1).max(140), text: z.string().min(1).max(1000), evidenceIds: z.array(IdSchema).min(1).max(32),
+  })).max(100),
+});
+export const StaffInvestigationJobSchema = InvestigationJobSchema.pick({ id: true, applicationId: true, runKey: true, status: true, executionMode: true, modelId: true, startedAt: true, completedAt: true }).extend({ provider: ProviderReportSchema.optional(), comparison: ComparisonSummarySchema.optional(), errorCode: z.string().min(1).max(128).nullable(), capturedRevisions: z.array(SourceRevisionSchema).optional(), claimedBy: IdSchema.nullable().optional(), leaseExpiresAt: UtcTimestampSchema.nullable().optional() });
 export const ClarificationRequestSchema = z.strictObject({
   id: IdSchema, applicationId: IdSchema, findingId: IdSchema, borrowerSafeMessage: text, requestedDocumentType: text.nullable(),
   state: z.enum(['draft', 'sent', 'answered', 'closed']), draftedBy: IdSchema, sentBy: IdSchema.nullable(), createdAt: UtcTimestampSchema,

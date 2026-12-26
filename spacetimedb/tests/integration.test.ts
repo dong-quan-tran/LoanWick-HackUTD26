@@ -141,6 +141,7 @@ test('LoanWick policy and live views on a real SpacetimeDB server', { timeout: 4
       .subscribe('SELECT * FROM applications'))
   })
 
+  let draftingWorker = workerA
   let findingId: string
   let firstFindingJobId: string
   const conflict = { type: 'collateral_conflict', severity: 'high', evidenceState: 'supported', title: 'Conflicting ownership claims',
@@ -171,6 +172,7 @@ test('LoanWick policy and live views on a real SpacetimeDB server', { timeout: 4
       if (item.jobId === job.id) resolve(item.id)
     }))
     await worker.client.reducers.completeInvestigation(completion)
+    draftingWorker = worker
     findingId = await liveFinding
     const terminal = await eventually(() => outcome(worker.client, job.id), 'accepted worker result')
     assert.equal(terminal.status, 'succeeded')
@@ -199,7 +201,8 @@ test('LoanWick policy and live views on a real SpacetimeDB server', { timeout: 4
 
   await suite.test('borrower clarification and a scoped replacement document reach the officer live', async () => {
     const requestId = 'demo-request-1'
-    await ops.createClarificationDraft({ requestId, findingId, template: 'collateral' })
+    await draftingWorker.client.reducers.createClarificationDraft({ requestId, findingId, template: 'collateral' })
+    await assert.rejects(review.sendClarification({ requestId }), /UNAUTHORIZED/)
     assert.equal([...borrowerA.client.db.borrowerClarifications.iter()].length, 0)
     await assert.rejects(workerA.client.reducers.sendClarification({ requestId }), /UNAUTHORIZED/)
     await ops.sendClarification({ requestId })

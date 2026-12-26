@@ -11,6 +11,7 @@ import {
 } from "spacetimedb";
 
 import {
+  ProviderReport,
   FindingInput,
 } from "./types";
 
@@ -20,5 +21,8 @@ export default {
   modelId: __t.option(__t.string()),
   get findings() {
     return __t.array(FindingInput);
+  },
+  get provider() {
+    return __t.option(ProviderReport);
   },
 };

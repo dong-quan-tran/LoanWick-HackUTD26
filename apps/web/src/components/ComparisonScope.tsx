@@ -1,3 +1,4 @@
+import { ProviderStatus } from './FindingExplanation';
 import type { StaffInvestigationJob } from '@loanwick/contracts/domain';
 
 export function ComparisonScope({ job }: { job: StaffInvestigationJob }) {
@@ -11,6 +12,7 @@ export function ComparisonScope({ job }: { job: StaffInvestigationJob }) {
     {!scope.current && <p>Portfolio or case details changed. Run a new investigation before relying on these results.</p>}
     {!scope.targetComparable && <p>This case has no confirmed, readable equipment ID.</p>}
     {scope.skipped > 0 && <p>Equipment records without a supported ID: {scope.skipped}.</p>}
+    {job.provider && <ProviderStatus report={job.provider} />}
     <small>Snapshot {scope.version}</small>
   </section>;
 }

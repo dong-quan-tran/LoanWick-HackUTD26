@@ -4,7 +4,7 @@ import { comparisonId, jobCollateral, jobEvidence, sourcesMatch } from './scope'
 import {
   applications, auditEvents, borrowerResponses, clarificationRequests, collateral, db, demoReleases, documentFields,
   entityRecords, evidence, findings, matchCandidates, reviewRecords, revisionVector, sourceRevision, toolEvents,
-  uploadGrants, type ReadContext,
+  uploadGrants, providerReport, type ReadContext,
 } from './schema'
 
 function staffCases(ctx: ReadContext) {
@@ -67,7 +67,7 @@ const comparisonSummary = t.object('ComparisonSummary', {
   skipped: t.u32(), targetComparable: t.bool(), current: t.bool(),
 })
 const jobSummary = t.row('JobSummary', {
-  comparison: t.option(comparisonSummary),
+  provider: t.option(providerReport), comparison: t.option(comparisonSummary),
   id: t.string().primaryKey(), applicationId: t.string(), runKey: t.string(), revisions: revisionVector,
   status: t.string(), executionMode: t.string(), modelId: t.option(t.string()), errorCode: t.option(t.string()),
   createdAt: t.timestamp(), startedAt: t.option(t.timestamp()), completedAt: t.option(t.timestamp()),
@@ -83,7 +83,7 @@ export const staffJobs = db.view({ name: 'staff_jobs', public: true }, t.array(j
         skipped: capture.members.reduce((count, m) => count + m.skipped, capture.targetSkipped),
         current: sourcesMatch(ctx.db, application, job),
       } : undefined
-      return { id, applicationId, runKey, revisions, status, executionMode, modelId, errorCode, createdAt, startedAt, completedAt, comparison }
+      return { id, applicationId, runKey, revisions, status, executionMode, modelId, errorCode, createdAt, startedAt, completedAt, comparison, provider: ctx.db.providerReports.jobId.find(id)?.report }
     })))
 
 export const staffToolEvents = db.view({ name: 'staff_tool_events', public: true }, t.array(toolEvents.rowType), ctx =>
