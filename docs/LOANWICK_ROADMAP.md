@@ -8,7 +8,7 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 
 ## Progress tracker
 
-**Updated 2026-12-25 · 6 of 8 milestones complete · In progress [LW-07](#lw-07--evaluation-and-continuous-integration)**
+**Updated 2026-12-25 · 6 of 8 milestones complete · In review [LW-07](#lw-07--evaluation-and-continuous-integration)**
 
 | ID | Deliverable | Depends on | Status | Evidence or next action |
 | --- | --- | --- | --- | --- |
@@ -19,20 +19,20 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 | LW-04 | Access controls and document lifecycle | LW-02, LW-03 | Done | [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5) · Merged at 6c26936 |
 | LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Done | [PR #6](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/6) · Merged at d2d0f11 |
 | LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | Done | [PR #7](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/7) · Merged at 91f2219 |
-| LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | In progress | Add independent fixture expectations on `7-evaluation-ci` |
+| LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | In review | [PR #8](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/8) · [Evaluation results](EVALUATION.md) |
 | LW-08 | Reproducible release and demo | LW-07 | Planned | Rehearse deployment and rollback |
 
 Use **Planned → Ready → In progress → In review → Done**. Use **Blocked** with a specific dependency and the next unblocking action. Mark a milestone Done when its acceptance criteria pass and the change has landed on the fork's main branch. Link the merged PR or commit in the table. LW-00 is preparation and excluded from the total.
 
 ## Session handoff
 
-**2026-12-25 · LW-07 in progress.** [PR #7](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/7) landed at `91f2219`. The [case review workflow](FRONTEND.md#case-review) covers the prioritized queue, requests, borrower responses, corrections and reviewer decisions. Release remains simulated.
+**2026-12-25 · LW-07 in review.** The [evaluation report](EVALUATION.md) records the version 1 results and limitations. The new workflow runs worker tests and built web service tests with synthetic inputs. Extraction results and skipped readers are separate from finding and citation metrics.
 
-**Verification** — The merged tree matched the reviewed commit. Local checks passed with 95 shared, 59 web, 76 worker, 24 disposable database and 43 Chromium tests. Both web builds, type checks, seed evaluation and database fixture checks passed. GitHub listed no workflow runs for the PR head. Connected tests used synthetic data on a local database without external model calls.
+**Local verification** — 100 shared, 59 web, 76 worker and 24 disposable database tests passed. Chromium passed 24 fixture tests, 17 service tests in each reader mode and two connected database tests. Type checks, seed verification and both web builds passed. All seven analysis variants and five enabled extraction cases matched expectations. No live provider or production service ran.
 
 **Resume here**
 
-Check the [LW-07 branch](https://github.com/dong-quan-tran/LoanWick-HackUTD26/tree/7-evaluation-ci) for newer work before editing. Start with independent expected outcomes for variations on the eight seeded cases. Report skipped checks separately from clean comparisons. Next add evaluation metrics and worker and service browser coverage in CI.
+Check [PR #8](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/8) on `7-evaluation-ci` for new commits, reviews and hosted checks. After merge, record the main commit, mark LW-07 Done (7 of 8) and move LW-08 to Ready. Begin with a clean checkout and verify the README setup and synthetic demo reset before the release rehearsal.
 
 **Copy into a new chat**
 
@@ -112,9 +112,9 @@ Before LW-01 the UI could give the same reassuring message for the last two case
 
 ### LW-07 · Evaluation and continuous integration
 
-- [ ] Expand the eight seeded applications with independent expected results for reused identifiers, ownership ambiguity, group exposure, mixed currencies and incomplete evidence.
-- [ ] Report true and false matches, missed conflicts, skipped checks and citation accuracy with denominators. Keep extraction failures separate from analysis failures.
-- [ ] Add worker checks and production-response browser tests to CI. Keep credential-free checks reproducible. Label connected tests separately and record skipped checks.
+- [x] Expand the eight seeded applications with independent expected results for reused identifiers, ownership ambiguity, group exposure, mixed currencies and incomplete evidence.
+- [x] Report true and false matches, missed conflicts, skipped checks and citation accuracy with denominators. Keep extraction failures separate from analysis failures.
+- [x] Add worker checks and production-response browser tests to CI. Keep credential-free checks reproducible. Label connected tests separately and record skipped checks.
 
 **Acceptance** — Every regression has a repeatable fixture. CI detects incorrect clean results, missing evidence and role leaks. Publish measured results and limitations with the fixture version.
 
@@ -133,6 +133,7 @@ Use Node.js 22.12+ and npm from the repository root. The audit used Node 24. Run
 ```sh
 npm ci
 npm run check
+npm run evaluate:extraction
 npm run typecheck --workspace @loanwick/worker
 npm test --workspace @loanwick/worker
 npm run build:web
@@ -142,7 +143,7 @@ npm run test:e2e:service
 npm run build:live --workspace @loanwick/web
 ```
 
-The root check omits worker tests and browser tests at the audited revision. For LW-01 start with [upload snapshot tests](../apps/worker/tests/upload-snapshot.test.ts), [verified upload tests](../apps/web/tests/verified-upload.test.ts) and [verification browser tests](../apps/web/e2e/verification.spec.ts). The [built-demo browser suite](../apps/web/e2e-service/upload.spec.ts) uses a local fixture worker and controlled error responses.
+Run the worker and browser suites separately from `npm run check`. For the full extraction and service checks, set `LOANWICK_DOCX=1` and `LOANWICK_OCR=1` with [reader dependencies](EVALUATION.md#reproduce) installed. Repeat the service suite with both settings disabled.
 
 For database changes, follow [DATABASE-TESTS.md](DATABASE-TESTS.md) for the required CLI and disposable server setup. Run `npm ci --prefix spacetimedb`, `npm run test:database:local` and the applicable connected browser suite. Keep provider credentials server-side. Record fixture, mocked, local database and connected provider results separately.
 
@@ -166,3 +167,5 @@ Use synthetic data for development and public demos. A match is a review concern
 - **2026-12-25** — Merged LW-05 and started the LW-06 staff timeline.
 - **2026-12-25** — Added queue priorities, next actions and three-role mobile and connected browser coverage for LW-06.
 - **2026-12-25** — Reviewed and merged LW-06 at `91f2219` after 297 local tests passed. Started LW-07 evaluation work.
+- **2026-12-25** — Added seven independently labeled LW-07 analysis variants and regression tests for omitted expectations and blocked checks mislabeled clean.
+- **2026-12-25** — Completed LW-07 evaluation metrics, independent extraction reporting and worker and service CI checks. Published [version 1 results](EVALUATION.md).
