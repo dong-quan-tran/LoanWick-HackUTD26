@@ -8,7 +8,7 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 
 ## Progress tracker
 
-**Updated 2026-12-25 · 5 of 8 milestones complete · In review [LW-06](#lw-06--case-review-experience)**
+**Updated 2026-12-25 · 6 of 8 milestones complete · In progress [LW-07](#lw-07--evaluation-and-continuous-integration)**
 
 | ID | Deliverable | Depends on | Status | Evidence or next action |
 | --- | --- | --- | --- | --- |
@@ -18,21 +18,21 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 | LW-03 | Persistent portfolio comparisons | LW-01, LW-02 | Done | [PR #4](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/4) · Merged at f44c423 |
 | LW-04 | Access controls and document lifecycle | LW-02, LW-03 | Done | [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5) · Merged at 6c26936 |
 | LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Done | [PR #6](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/6) · Merged at d2d0f11 |
-| LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | In review | [Queue and workflow verification](FRONTEND.md#case-review) |
-| LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | Planned | Add tests with each milestone, consolidate here |
+| LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | Done | [PR #7](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/7) · Merged at 91f2219 |
+| LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | In progress | Add independent fixture expectations on `7-evaluation-ci` |
 | LW-08 | Reproducible release and demo | LW-07 | Planned | Rehearse deployment and rollback |
 
 Use **Planned → Ready → In progress → In review → Done**. Use **Blocked** with a specific dependency and the next unblocking action. Mark a milestone Done when its acceptance criteria pass and the change has landed on the fork's main branch. Link the merged PR or commit in the table. LW-00 is preparation and excluded from the total.
 
 ## Session handoff
 
-**2026-12-25 · LW-06 ready for review.** Applications prioritizes changed inputs, borrower replies, unresolved concerns and missing checks. The staff timeline retains the audit records behind each request, response, schedule change and decision.
+**2026-12-25 · LW-07 in progress.** [PR #7](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/7) landed at `91f2219`. The [case review workflow](FRONTEND.md#case-review) covers the prioritized queue, requests, borrower responses, corrections and reviewer decisions. Release remains simulated.
 
-**Verification** — A 390px Chromium workflow exercises all three roles with reduced motion, keyboard controls and automated accessibility checks. Separate local database sessions cover a synthetic PDF upload, clarification, response, correction, recheck and reviewer resolution. The release test uses a separate control case with simulated funds.
+**Verification** — The merged tree matched the reviewed commit. Local checks passed with 95 shared, 59 web, 76 worker, 24 disposable database and 43 Chromium tests. Both web builds, type checks, seed evaluation and database fixture checks passed. GitHub listed no workflow runs for the PR head. Connected tests used synthetic data on a local database without external model calls.
 
 **Resume here**
 
-Review the local branch `6-case-review`. Mark LW-06 Done after merge, then begin LW-07 with independent fixture expectations.
+Check the [LW-07 branch](https://github.com/dong-quan-tran/LoanWick-HackUTD26/tree/7-evaluation-ci) for newer work before editing. Start with independent expected outcomes for variations on the eight seeded cases. Report skipped checks separately from clean comparisons. Next add evaluation metrics and worker and service browser coverage in CI.
 
 **Copy into a new chat**
 
@@ -165,3 +165,4 @@ Use synthetic data for development and public demos. A match is a review concern
 - **2026-12-25** — Verified LW-05 citation checks, provider failure handling and officer approval with synthetic cases.
 - **2026-12-25** — Merged LW-05 and started the LW-06 staff timeline.
 - **2026-12-25** — Added queue priorities, next actions and three-role mobile and connected browser coverage for LW-06.
+- **2026-12-25** — Reviewed and merged LW-06 at `91f2219` after 297 local tests passed. Started LW-07 evaluation work.
