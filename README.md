@@ -8,6 +8,20 @@ DealPilot is a hackathon prototype for evidence-backed commercial-loan investiga
 
 The [development roadmap](docs/LOANWICK_ROADMAP.md) tracks work on this fork. See the [database test scope](docs/DATABASE-TESTS.md) for connected workflow limits.
 
+## Run the three-file demo
+
+The award and [original submission](https://devpost.com/software/loan-wick) above describe the HackUTD team project. This fork adds the release rehearsal below. Keep all inputs synthetic.
+
+Use Node 24 and npm. Run each command from the repository root. No account, API key or database is needed.
+
+1. Run `npm ci` and `npm run build:web`.
+2. Start `npm run demo:worker`. Leave it running.
+3. In a second terminal start `npm run demo:preview`. It creates three PDFs under `demo-files/`.
+4. In a third terminal run `npm run demo:smoke`. Expect three passing scenarios.
+5. Open [Verify](http://127.0.0.1:5188/verify), choose `conflict.pdf` and click **Verify contract**. Repeat with `no-match.pdf` and `incomplete.pdf`. Use **Applications → Demo controls → Reset synthetic demo** in the same tab before repeating.
+
+See the [screenshots, expected results and rollback steps](docs/DEMO.md). This loopback preview is for local rehearsal only. Stop both processes with Ctrl+C.
+
 ## Frontend
 
 Run `npm ci` and `npm run dev:web`, then open http://127.0.0.1:5173/verify. Use synthetic data only.
