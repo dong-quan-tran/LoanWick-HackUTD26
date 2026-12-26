@@ -172,6 +172,8 @@ export interface DomainError { code: typeof ERROR_CODES[number]; message: string
 export type OperationResult<T> = { ok: true; value: T; correlationId: string } | { ok: false; error: DomainError };
 export interface MutationReceipt { correlationId: string }
 export interface PortfolioItem {
+  reasons?: string[];
+  requestStates?: string[];
   application: Application; openFindingCount: number;
   lastInvestigationStatus: typeof JOB_STATUSES[number] | null;
 }

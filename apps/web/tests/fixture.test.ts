@@ -1,3 +1,4 @@
+import { caseTimeline } from '../src/case-timeline';
 import { describe, expect, test } from 'vitest';
 import { FixtureAdapter } from '../src/adapters/fixture';
 import { BorrowerCaseViewSchema, StaffCaseViewSchema, DocumentMetadataSchema, EvidenceSchema, IdSchema } from '@loanwick/contracts';
@@ -154,4 +155,19 @@ describe('SDK boundary conversions', () => {
     expect(DocumentMetadataSchema.parse(document).extractionStatus).toBe('succeeded');
     expect(EvidenceSchema.parse({ id: 'evidence-1', applicationId: document.applicationId, documentId: document.id, documentVersion: 1, pageNumber: null, locator: 'line 2', excerpt: 'Ownership: exclusive', fieldName: 'exclusiveOwnershipClaim', extractedValue: 'true', extractionMethod: 'fixture', createdAt: timestamp.toISOString() }).extractionMethod).toBe('fixture');
   });
+});
+
+test('timeline keeps the original records and limits details to the selected case', async () => {
+  const adapter = new FixtureAdapter();
+  await send(adapter);
+  const view = staff(adapter);
+  const sent = view.auditEvents.find(event => event.action === 'clarification_sent')!;
+  const first = { ...sent, id: 'first', createdAt: '2026-01-01T00:00:00Z' };
+  const second = { ...sent, id: 'second', createdAt: '2026-01-02T00:00:00Z', action: 'finding_resolved', safeDetails: 'Plain rationale' };
+  view.auditEvents = [first, { ...second, id: 'other', applicationId: 'another-case' }, second];
+  expect(caseTimeline(view, false)).toEqual([
+    { event: second, detail: 'Plain rationale' },
+    { event: first, detail: view.clarificationRequests[0]!.borrowerSafeMessage },
+  ]);
+  expect(view.auditEvents[0]).toBe(first);
 });

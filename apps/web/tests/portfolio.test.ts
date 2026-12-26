@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { PortfolioItem } from '@loanwick/contracts/domain';
 import { FixtureAdapter } from '../src/adapters/fixture';
-import { formatPortfolioMoney, summarizePortfolio } from '../src/portfolio';
+import { formatPortfolioMoney, summarizePortfolio, workQueue, nextAction } from '../src/portfolio';
 
 function portfolio(adapter = new FixtureAdapter()) {
   let items: PortfolioItem[] = [];
@@ -47,4 +47,27 @@ describe('authorized portfolio summaries', () => {
     expect(investigated.at(-1)).toBe(1);
     unsubscribe();
   });
+});
+
+test('work queue puts changed inputs and unresolved work first without changing totals', () => {
+  const base = { ...portfolio()[0]!, reasons: ['MISSING_REVIEW'], openFindingCount: 0, lastInvestigationStatus: 'succeeded' as const };
+  const items: PortfolioItem[] = [
+    { ...base, application: { ...base.application, stage: 'released_demo' }, reasons: ['INVESTIGATION_STALE'] },
+    { ...base, lastInvestigationStatus: 'running' },
+    { ...base, openFindingCount: 1, requestStates: ['sent'] },
+    base,
+    { ...base, lastInvestigationStatus: null },
+    { ...base, openFindingCount: 2 },
+    { ...base, requestStates: ['answered'] },
+    { ...base, reasons: ['INVESTIGATION_STALE'], requestStates: ['answered'] },
+  ];
+  const sorted = workQueue(items);
+  expect(sorted.map(i => i.next.label)).toEqual(['Recheck changed inputs', 'Review borrower response',
+    'Review open concerns', 'Start investigation', 'Complete remaining checks', 'Await borrower response',
+    'Track investigation', 'View simulated release']);
+  expect(items[0]?.application.stage).toBe('released_demo');
+  expect(summarizePortfolio(sorted)).toEqual(summarizePortfolio(items));
+  expect(nextAction({ ...base, reasons: ['STALE_REVIEW'] }).label).toBe('Repeat stale checks');
+  expect(nextAction({ ...base, requestStates: ['draft'] }).request).toBe('draft');
+  expect(nextAction({ ...base, lastInvestigationStatus: 'failed' }).label).toBe('Retry investigation');
 });

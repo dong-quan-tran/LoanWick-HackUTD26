@@ -47,6 +47,14 @@ Run `npm run check` for shared and web unit suites, type checks, evaluation and 
 
 Current captures under repository-root `.impeccable/review/` include `dashboard-reference.png`, `dashboard-desktop.png`, `dashboard-mobile.png`, `dossier-cover-desktop.png`, `dossier-cover-mobile.png`, `desk-desktop.png`, `desk-mobile.png`, `verification-evidence-desktop.png`, `mobile.png` (borrower), and `review-stale.png`. Existing shipping rasters are reused with adjacent provenance; no new raster was generated. The dated integration reports below retain their original test counts and limits.
 
+## Case review
+
+Applications sorts the authorized portfolio before applying filters. Changed inputs and failed investigations come first, followed by replies, open concerns and checks that need work. Cases waiting on a borrower or a running investigation appear below actionable work. Filters leave the portfolio summary unchanged.
+
+The case header uses the same rules. Officers can start a recheck, and staff can jump to the relevant request, evidence, checks or history. A queue label never authorizes release. Activity & audit shows the most recent case events first. Expand Audit details to inspect the underlying record. Related cases keep separate timelines.
+
+The 390px Playwright test uses reduced motion and keyboard controls through the officer, borrower and reviewer handoffs. It checks accessible names, tab focus and page width and runs automated WCAG A and AA scans. Manual assistive technology testing remains separate.
+
 ## Repeatable real database browser check
 
 Install dependencies with `npm ci` and `npm ci --prefix spacetimedb` in the same checkout. Use the SpacetimeDB 2.14.0 CLI and standalone server, OpenSSL and Playwright Chromium. Run from the repository root.

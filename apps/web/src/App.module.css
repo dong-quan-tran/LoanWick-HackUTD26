@@ -260,3 +260,15 @@
   .checkList > button { padding: 11px; }
   .checkList strong { font-size: 11px; }
 }
+.auditList li { overflow-wrap: anywhere; }
+.auditList li p { font-size: 13px; line-height: 1.5; color: inherit; white-space: pre-wrap; }
+.auditList details { margin-top: 6px; font-size: 12px; }
+.auditList summary { cursor: pointer; }
+.portfolio td .queueAction { display: block; font-size: 11px; color: #675440; }
+.readinessStrip > strong { margin-left: auto; font-size: 12px; }
+@media (max-width: 600px) {
+  .readinessStrip { flex-wrap: wrap; }
+  .readinessStrip > div { flex-basis: 75%; }
+  .readinessStrip > button, .readinessStrip > strong { margin-left: 30px; white-space: normal; text-align: left; }
+  .tabs button { min-height: 44px; }
+}

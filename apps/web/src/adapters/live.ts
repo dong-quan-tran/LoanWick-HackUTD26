@@ -9,19 +9,8 @@ import { createUploadCapability, reconcileUploadGrant, UnconfirmedUploadError, u
 import type { UploadGrant, UploadPort } from './upload';
 import { inspectContractFile } from './contract-file';
 
-// All SDK-specific conversions live here. Encoding is reversible and collision-free.
-export const publicId = (raw: string) => {
-  if (/^[A-Za-z0-9_-]{1,100}$/.test(raw)) return `db.r.${raw}`;
-  const payment = raw.match(/^([A-Za-z0-9_-]{1,100})\/(\d{1,10})$/);
-  if (payment) return `db.p.${payment[1]}.${payment[2]}`;
-  return `db.b.${btoa(String.fromCharCode(...new TextEncoder().encode(raw))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')}`;
-};
-export const nativeId = (value: string) => {
-  if (value.startsWith('db.r.')) return value.slice(5);
-  if (value.startsWith('db.p.')) { const match = value.match(/^db\.p\.([A-Za-z0-9_-]+)\.(\d+)$/); if (match) return `${match[1]}/${match[2]}`; }
-  if (!value.startsWith('db.b.')) throw new Error('Choose an application from the live portfolio.');
-  return new TextDecoder().decode(Uint8Array.from(atob(value.slice(5).replaceAll('-', '+').replaceAll('_', '/')), c => c.charCodeAt(0)));
-};
+import { publicId, nativeId } from './ids';
+export { publicId, nativeId } from './ids';
 export function safeCents(value: bigint) { const result = Number(value); if (!Number.isSafeInteger(result) || result < 0) throw new Error('The amount cannot be represented safely. Contact the database owner.'); return result; }
 const rows = <T,>(table: { iter(): Iterable<T> }): T[] => Array.from(table.iter());
 const appView = (a: Native.Applications) => ApplicationSchema.parse({ ...a, id: publicId(a.id), borrowerUserId: publicId(a.borrowerUserId), organizationId: publicId(a.organizationId), amountCents: safeCents(a.amountCents), createdAt: a.createdAt.toISOString(), updatedAt: a.updatedAt.toISOString() });
@@ -115,7 +104,12 @@ export class LiveAdapter implements FrontendAdapter {
   }
   subscribePortfolio: CaseAdapter['subscribePortfolio'] = (cb, error) => this.watch(() => {
     this.user(['officer', 'reviewer']); const db = this.db().db;
-    return rows(db.staffApplications).map(app => ({ application: appView(app), openFindingCount: rows(db.staffFindings).filter(f => f.applicationId === app.id && f.status !== 'resolved').length, lastInvestigationStatus: (rows(db.staffJobs).filter(j => j.applicationId === app.id).sort((a, b) => a.createdAt.toISOString().localeCompare(b.createdAt.toISOString())).at(-1)?.status ?? null) as 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | null }));
+    const reasons = new Map(rows(db.staffReadiness).map(row => [row.applicationId, row.reasons]));
+    const requests = rows(db.staffClarifications);
+    return rows(db.staffApplications).map(app => ({ application: appView(app),
+      reasons: reasons.get(app.id) ?? ['MISSING_REVIEW'],
+      requestStates: requests.filter(r => r.applicationId === app.id).map(r => r.state),
+      openFindingCount: rows(db.staffFindings).filter(f => f.applicationId === app.id && f.status !== 'resolved').length, lastInvestigationStatus: (rows(db.staffJobs).filter(j => j.applicationId === app.id).sort((a, b) => a.createdAt.toISOString().localeCompare(b.createdAt.toISOString())).at(-1)?.status ?? null) as 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | null }));
   }, cb, error);
   private borrowerApplications(connection: DbConnection) {
     const requests = rows(connection.db.borrowerClarifications);
