@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test';
+
+test('a presenter can cancel or reset the synthetic demo and reload the initial portfolio', async ({ page }) => {
+  await page.goto('/verify');
+  await page.getByRole('button', { name: 'Try a sample verification' }).click();
+  await expect(page.getByRole('heading', { name: 'Verification complete' })).toBeVisible({ timeout: 10_000 });
+  await page.goto('/applications');
+  const summary = page.getByLabel('Applications summary');
+  await expect(summary).toContainText('1 investigated');
+  const search = page.getByLabel('Search applications');
+  await search.fill('Cedar');
+  await page.getByLabel('Filter by concerns').selectOption('open');
+  await page.getByText('Demo controls', { exact: true }).click();
+  const failure = page.getByLabel('Failure scenario');
+  await failure.selectOption('investigation');
+  const reset = page.getByRole('button', { name: 'Reset synthetic demo' });
+  page.once('dialog', dialog => dialog.dismiss());
+  await reset.click();
+  await expect(search).toHaveValue('Cedar');
+  await expect(summary).toContainText('1 investigated');
+  page.once('dialog', dialog => dialog.accept());
+  await reset.click();
+  await expect(summary).toContainText('0 investigated');
+  await expect(search).toHaveValue('');
+  await expect(page.getByLabel('Filter by concerns')).toHaveValue('all');
+  await expect(failure).toHaveValue('none');
+  await expect(page.getByRole('row')).toHaveCount(9);
+  await page.reload();
+  await expect(summary).toContainText('0 investigated');
+  await expect(page.getByLabel('Demo role')).toHaveValue('officer');
+  await expect(page.getByRole('row')).toHaveCount(9);
+});

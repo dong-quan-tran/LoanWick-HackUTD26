@@ -20,7 +20,7 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 | LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Done | [PR #6](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/6) · Merged at d2d0f11 |
 | LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | Done | [PR #7](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/7) · Merged at 91f2219 |
 | LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | Done | [PR #8](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/8) · Merged at b9546f8 |
-| LW-08 | Reproducible release and demo | LW-07 | In progress | Verify demo reset and prepare a reproducible walkthrough |
+| LW-08 | Reproducible release and demo | LW-07 | In progress | [Sample and reset](../README.md#rehearse-and-reset-the-sample) · Add no-match and incomplete scenarios |
 
 Use **Planned → Ready → In progress → In review → Done**. Use **Blocked** with a specific dependency and the next unblocking action. Mark a milestone Done when its acceptance criteria pass and the change has landed on the fork's main branch. Link the merged PR or commit in the table. LW-00 is preparation and excluded from the total.
 
@@ -32,7 +32,9 @@ Use **Planned → Ready → In progress → In review → Done**. Use **Blocked*
 
 **Resume here**
 
-Check [8-release-demo](https://github.com/dong-quan-tran/LoanWick-HackUTD26/tree/8-release-demo) for newer work. On a fresh checkout with Node 24, `npm ci` and `npm run dev:web` opened the sample at `/verify`. Reset restored the data but left a prior search active. Verify the fix and cancel behavior before recording the walkthrough. Cover conflict, no match and missing evidence, then rehearse staging health checks and rollback.
+Continue on `8-release-demo`. The [sample walkthrough](../README.md#rehearse-and-reset-the-sample) worked from a clean checkout on Node 24. Confirming a reset now clears the dashboard filters and simulated failure. Cancel keeps the current run. The reset regression failed on the old search value before the fix. Afterward, 59 web tests, 25 fixture browser tests, 17 service tests with both readers enabled and both web builds passed.
+
+Next add repeatable no-match and missing-ID examples for the built demo. Capture the three outcomes and document the local worker connection. Staging health checks, redacted failure monitoring and rollback still need rehearsal.
 
 **Copy into a new chat**
 
@@ -170,3 +172,4 @@ Use synthetic data for development and public demos. A match is a review concern
 - **2026-12-25** — Added seven independently labeled LW-07 analysis variants and regression tests for omitted expectations and blocked checks mislabeled clean.
 - **2026-12-25** — Completed LW-07 evaluation metrics, independent extraction reporting and worker and service CI checks. Published [version 1 results](EVALUATION.md).
 - **2026-12-26** — Merged LW-07 in [PR #8](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/8) and began LW-08 by testing setup and reset on a fresh checkout.
+- **2026-12-26** — Added the sample walkthrough and a browser regression for canceling, confirming and reloading the synthetic reset.

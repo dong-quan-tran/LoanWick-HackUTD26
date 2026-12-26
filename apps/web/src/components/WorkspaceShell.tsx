@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import type { FrontendAdapter, SessionState } from '../adapters/types';
@@ -17,6 +17,14 @@ export function WorkspaceShell({ adapter, session, applicationId, chromeVisible 
   const location = useLocation();
   const navigate = useNavigate();
   const [navigationOpen, setNavigationOpen] = useState(false);
+  const [demoRevision, setDemoRevision] = useState(0);
+  function resetDemo() {
+    if (!adapter.reset || !window.confirm('Reset all synthetic cases, responses, checks, and releases?')) return;
+    adapter.reset();
+    // Reset page filters and the failure selector even when already on Applications.
+    setDemoRevision(previous => previous + 1);
+    navigate('/applications');
+  }
   const navigationId = useId();
   const navigationToggle = useRef<HTMLButtonElement>(null);
   const selectedCase = applicationId || location.pathname.match(/\/(?:cases|borrower)\/([^/]+)/)?.[1] || session.defaultApplicationId || 'app-excavator-a';
@@ -65,10 +73,10 @@ export function WorkspaceShell({ adapter, session, applicationId, chromeVisible 
         </header>
         <div className={styles.synthetic}>Synthetic data · No money moves{adapter.mode === 'fixture' && <span>Role switching is a demo, not authentication.</span>}</div>
       </>}
-      {children}
-      {chromeVisible && adapter.mode === 'fixture' && <footer className={styles.demoTools}><details><summary>Demo controls</summary><label>Failure scenario<select aria-label="Failure scenario" onChange={event => adapter.setFailure?.(event.target.value as 'none' | 'offline' | 'investigation')}><option value="none">None</option><option value="offline">Disconnected</option><option value="investigation">Investigation failure</option></select></label><button onClick={() => {
-        if (window.confirm('Reset all synthetic cases, responses, checks, and releases?')) { adapter.reset?.(); navigate('/applications'); }
-      }}><Icon name="refresh" size={16} />Reset synthetic demo</button><small>Local deterministic checks only. No model calls or real payments.</small></details></footer>}
+      <Fragment key={demoRevision}>
+        {children}
+        {chromeVisible && adapter.mode === 'fixture' && <footer className={styles.demoTools}><details><summary>Demo controls</summary><label>Failure scenario<select aria-label="Failure scenario" onChange={event => adapter.setFailure?.(event.target.value as 'none' | 'offline' | 'investigation')}><option value="none">None</option><option value="offline">Disconnected</option><option value="investigation">Investigation failure</option></select></label><button onClick={resetDemo}><Icon name="refresh" size={16} />Reset synthetic demo</button><small>Local deterministic checks only. No model calls or real payments.</small></details></footer>}
+      </Fragment>
     </div>
   </div>;
 }

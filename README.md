@@ -22,6 +22,14 @@ Open **Source passages** to check the selected file’s SHA-256 digest, excerpts
 
 The built demo checks a synthetic portfolio. Three of eight loans have comparable equipment IDs. A missing ID, unsupported identifier, empty comparison or skipped record requires review. Incomplete uploads stay on the verification screen and are excluded from Applications. A completed comparison only covers eligible records. A live AI explanation appears only when the worker returns one successfully. Rule-based findings remain visible if the explanation fails.
 
+### Rehearse and reset the sample
+
+1. From a clean checkout with Node 24, run `npm ci` and `npm run dev:web`. Open [Verify](http://127.0.0.1:5173/verify) and choose **Try a sample verification**. No credentials or file upload are required.
+2. After **Verification complete**, open [Applications](http://127.0.0.1:5173/applications) in the same tab. Check that one application has been investigated. Open Cedar Demo Excavation to compare the two ownership claims for equipment EX-0042.
+3. Return to **Applications**. Expand **Demo controls** at the bottom and choose **Reset synthetic demo**. Cancel keeps the current run. Confirm restores the officer view, clears the filters and simulated failure, and returns the eight original applications with zero investigated. Reload to verify the reset persisted.
+
+This resets local fixture data in the current tab. Connected database sessions have separate setup and cleanup.
+
 ## Local setup
 
 Use Node.js 22.12+ (validated locally on 24.9.0) and npm. From the repository root:
