@@ -85,7 +85,12 @@ export class NvidiaProvider implements ModelProvider {
       throw new WorkerRunError("PROVIDER_ERROR", this.safe(`NVIDIA request failed: ${detail}`));
     }
 
-    const body = await response.text();
+    let body: string;
+    try {
+      body = await response.text();
+    } catch {
+      throw new WorkerRunError(signal.aborted ? "TIMEOUT" : "PROVIDER_ERROR", "NVIDIA response interrupted");
+    }
     if (!response.ok) {
       throw new WorkerRunError(
         "PROVIDER_ERROR",

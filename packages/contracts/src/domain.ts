@@ -135,7 +135,11 @@ export interface ComparisonSummary {
   version: string; total: number; compared: number; matched: number; skipped: number;
   targetComparable: boolean; current: boolean;
 }
-export type StaffInvestigationJob = Pick<InvestigationJob, 'id' | 'applicationId' | 'runKey' | 'status' | 'executionMode' | 'modelId' | 'startedAt' | 'completedAt'> & { comparison?: ComparisonSummary | undefined; errorCode: string | null; capturedRevisions?: SourceRevision[] | undefined; claimedBy?: string | null | undefined; leaseExpiresAt?: string | null | undefined };
+export type ProviderReport = {
+  model: string; outcome: string; durationMs: number;
+  explanations: { findingKey: string; text: string; evidenceIds: string[] }[];
+};
+export type StaffInvestigationJob = Pick<InvestigationJob, 'id' | 'applicationId' | 'runKey' | 'status' | 'executionMode' | 'modelId' | 'startedAt' | 'completedAt'> & { provider?: ProviderReport | undefined; comparison?: ComparisonSummary | undefined; errorCode: string | null; capturedRevisions?: SourceRevision[] | undefined; claimedBy?: string | null | undefined; leaseExpiresAt?: string | null | undefined };
 // Stored server findings may lack worker-only structured facts. Do not invent them at a presentation boundary.
 export type PresentedFinding = Omit<Finding, 'facts'> & { facts?: Finding['facts'] | undefined };
 export type PresentedCollateral = Omit<Collateral, 'assetType' | 'ownershipEvidenceIds'> & { assetType?: string | undefined; ownershipEvidenceIds?: string[] | undefined };

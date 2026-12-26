@@ -127,3 +127,13 @@ describe("NvidiaProvider", () => {
     }
   });
 });
+
+it.each([429, 503, 200])("classifies unavailable or interrupted responses (%i) as provider errors", async status => {
+  const provider = new NvidiaProvider({
+    apiKey: KEY, baseUrl: "https://example.invalid", model: "test",
+    fetchImpl: async () => new Response(status === 200
+      ? new ReadableStream({ start(controller) { controller.error(new Error("interrupted")); } })
+      : "unavailable", { status }),
+  });
+  await expect(provider.complete([], [], new AbortController().signal)).rejects.toMatchObject({ code: "PROVIDER_ERROR" });
+});

@@ -1,5 +1,5 @@
 import { analyzeSnapshot } from "@loanwick/analysis";
-import type { AnalysisSnapshot, CheckResult } from "@loanwick/contracts";
+import type { AnalysisSnapshot, CheckResult, ProviderReport } from "@loanwick/contracts";
 
 import { WorkerRunError } from "../errors.js";
 
@@ -40,6 +40,7 @@ export function assertSupportedExplanation(
   summary: string,
   snapshot: AnalysisSnapshot,
   toolOutputs: readonly string[],
+  findings: readonly { evidenceIds: readonly string[] }[],
 ): void {
   for (const pattern of FORBIDDEN_EXPLANATION) {
     if (pattern.test(summary)) {
@@ -47,14 +48,13 @@ export function assertSupportedExplanation(
     }
   }
   const authorized = toolOutputs.join("\n");
-  for (const evidence of snapshot.evidence) {
-    if (summary.includes(evidence.id) && !authorized.includes(evidence.id)) {
-      throw new WorkerRunError("INVALID_ARGUMENTS", "explanation cites evidence that was not in tool output");
-    }
-  }
-  for (const cited of summary.match(/\bev-[A-Za-z0-9_-]+\b/g) ?? []) {
-    if (!authorized.includes(cited)) {
-      throw new WorkerRunError("INVALID_ARGUMENTS", "explanation cites evidence that was not in tool output");
+  // Document excerpts are untrusted and can themselves contain plausible source IDs.
+  const known = new Set(snapshot.evidence.map(item => item.id));
+  const supported = new Set(findings.flatMap(finding => finding.evidenceIds));
+  for (const token of summary.match(/[A-Za-z0-9_-]+/g) ?? []) {
+    if (!known.has(token) && !/^ev[-_]/i.test(token)) continue;
+    if (!known.has(token) || !supported.has(token) || !authorized.includes(JSON.stringify(token))) {
+      throw new WorkerRunError("INVALID_ARGUMENTS", "explanation cites evidence outside the validated findings");
     }
   }
   for (const cited of summary.match(/\b\d{5,}\b/g) ?? []) {
@@ -74,4 +74,29 @@ export function assertSupportedExplanation(
 
 export function deterministicResults(snapshot: AnalysisSnapshot): CheckResult[] {
   return analyzeSnapshot(snapshot).results;
+}
+
+type FindingExplanation = ProviderReport["explanations"][number];
+
+// Array positions refer to the worker's immutable list, never a model-supplied database key.
+export function parseExplanations(raw: string, snapshot: AnalysisSnapshot, outputs: string[],
+  findings: readonly { deduplicationKey: string; evidenceIds: string[] }[]): FindingExplanation[] {
+  function invalid(): never {
+    throw new WorkerRunError("INVALID_ARGUMENTS", "expected one cited explanation per finding");
+  }
+  let rows: unknown;
+  try { rows = JSON.parse(raw); } catch { return invalid(); }
+  if (!Array.isArray(rows) || rows.length !== findings.length) return invalid();
+  return findings.map((finding, index) => {
+    const row = rows[index];
+    if (!row || row.index !== index || typeof row.text !== "string" || !row.text.trim() || row.text.length > 1000 ||
+        !Array.isArray(row.evidenceIds) || !row.evidenceIds.length ||
+        new Set(row.evidenceIds).size !== row.evidenceIds.length ||
+        !row.evidenceIds.every((id: unknown) => typeof id === "string" && finding.evidenceIds.includes(id))) return invalid();
+    const evidenceIds: string[] = row.evidenceIds;
+    assertSupportedExplanation(row.text, snapshot, outputs, [{ evidenceIds }]);
+    if (!evidenceIds.every(id => snapshot.evidence.some(item => item.id === id) &&
+        outputs.some(output => output.includes(JSON.stringify(id))))) return invalid();
+    return { findingKey: finding.deduplicationKey, text: row.text.trim(), evidenceIds };
+  });
 }

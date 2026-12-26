@@ -4,6 +4,7 @@ import {
   requireEditable, requireId, requiredChecks, requireText, syncStage, validateEvidence,
 } from './domain'
 import { db } from './schema'
+import { sourcesMatch } from './scope'
 
 export const createApplication = db.reducer({
   id: t.string(), borrowerUserId: t.string(), businessName: t.string(), amountCents: t.u64(), currency: t.string(),
@@ -61,7 +62,8 @@ export const createClarificationDraft = db.reducer({
     const job = ctx.db.investigationJobs.id.find(finding.jobId)
     requireCondition(job?.status === 'succeeded' && job.workerIdentity?.isEqual(ctx.sender), 'NOT_FOUND_OR_FORBIDDEN')
   }
-  requireCondition(finding.status === 'open' || finding.status === 'escalated', 'INVALID_STATE')
+  requireCondition((finding.status === 'open' || finding.status === 'escalated') && sourcesMatch(ctx.db, application, finding) &&
+    !Array.from(ctx.db.clarificationRequests.findingId.filter(finding.id)).some(item => item.state !== 'closed'), 'INVALID_STATE')
   ctx.db.clarificationRequests.insert({
     id: requestId, applicationId: application.id, findingId, borrowerSafeMessage: selected.message,
     requestedDocumentType: selected.documentType, state: 'draft', draftedBy: user.id, sentBy: undefined,
@@ -77,7 +79,7 @@ export const sendClarification = db.reducer({ requestId: t.string() }, (ctx, { r
   const application = caseFor(ctx.db, officer, request.applicationId)
   requireEditable(application)
   const finding = ctx.db.findings.id.find(request.findingId)
-  requireCondition(request.state === 'draft' && finding &&
+  requireCondition(request.state === 'draft' && finding && sourcesMatch(ctx.db, application, finding) &&
     (finding.status === 'open' || finding.status === 'escalated') &&
     !Array.from(ctx.db.clarificationRequests.findingId.filter(finding.id))
       .some(item => item.state === 'sent' || item.state === 'answered'), 'INVALID_STATE')

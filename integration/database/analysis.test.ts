@@ -1,3 +1,5 @@
+import { runClaimedInvestigation } from '../../apps/worker/src/investigation/cloud-run.ts';
+import { WorkerRunError } from '../../apps/worker/src/errors.ts';
 import { createUploadStore } from '../../spacetimedb/transport/upload-store.ts';
 import { readAuthorizedDownload } from '../../apps/worker/src/extraction/intake.ts';
 import { makeTextPdf } from '../../apps/worker/src/extraction/pdf-text.ts';
@@ -42,7 +44,7 @@ test('shared analysis against a real database', { timeout: 60_000 }, async suite
   const [officer, reviewer, worker] = await Promise.all([
     connect('officer', ['staff_applications', 'staff_collateral', 'staff_jobs', 'staff_findings', 'staff_documents', 'staff_evidence', 'staff_readiness', 'staff_match_candidates', 'my_upload_grants']),
     connect('reviewer', ['staff_applications', 'staff_readiness', 'staff_audit_events']),
-    connect('worker', ['worker_snapshots', 'worker_job_outcomes', 'worker_upload_grants', 'worker_downloads']),
+    connect('worker', ['my_user', 'worker_available_jobs', 'worker_snapshots', 'worker_job_outcomes', 'worker_upload_grants', 'worker_downloads']),
   ]);
   const app = (id: string) => [...officer.db.staffApplications.iter()].find(a => a.id === id);
   const outcome = (id: string) => [...worker.db.workerJobOutcomes.iter()].find(j => j.id === id);
@@ -292,7 +294,37 @@ test('shared analysis against a real database', { timeout: 60_000 }, async suite
       assert.ok([...other.db.staffDocuments.iter()].some(d => d.id === doc.id && d.sha256 === doc.sha256));
       assert.ok(citations.some(e => e.documentId === doc.id && e.excerpt.includes('LW-3100') && e.locator === 'page 1 line 2'));
     }
+    await officer.reducers.requestInvestigation({ applicationId: first.applicationId, runKey: 'lw05-notes', executionMode: 'live' });
+    const notesJob = await eventually(() => [...officer.db.staffJobs.iter()].find(j => j.runKey === 'lw05-notes'), 'notes job');
+    await worker.reducers.claimInvestigation({ jobId: notesJob.id, leaseSeconds: 90 });
+    const notesClaim = await eventually(() => [...worker.db.workerSnapshots.iter()].find(j => j.id === notesJob.id), 'notes claim');
+    const notesFindings = await toDatabaseFindings(run.snapshot, conflicts);
+    const note = { findingKey: notesFindings[0]!.deduplicationKey, evidenceIds: current.evidenceIds, text: 'Confirm the shared equipment ID.' };
+    await worker.reducers.completeInvestigation({ jobId: notesJob.id, claimEpoch: notesClaim.claimEpoch,
+      findings: notesFindings, modelId: 'synthetic-model', provider: {
+        model: 'synthetic-model', outcome: 'succeeded', durationMs: 12, explanations: [note],
+      } });
+    const report = await eventually(() => [...other.db.staffJobs.iter()].find(j => j.id === notesJob.id)?.provider, 'reviewer sees provider report');
+    assert.deepEqual(report.explanations, [note]);
+    assert.equal(report.durationMs, 12);
+    await officer.reducers.requestInvestigation({ applicationId: first.applicationId, runKey: 'lw05-offline', executionMode: 'live' });
+    await eventually(() => [...worker.db.workerAvailableJobs.iter()].some(j => j.status === 'queued'), 'queued live check');
+    const offline = await runClaimedInvestigation({
+      client: Object.assign(worker, { subscriptionReady: true }),
+      config: { executionMode: 'live', nvidiaModel: 'synthetic-model', nvidiaApiKey: '', nvidiaBaseUrl: 'https://example.invalid',
+        maxTokens: 512, temperature: 0, maxSteps: 8, timeoutMs: 5000, uploadDir: root },
+      signal: new AbortController().signal,
+      investigate: async () => { throw new WorkerRunError('PROVIDER_ERROR', 'simulated outage'); },
+    });
+    assert.equal(offline.outcome, 'succeeded');
+    assert.equal(offline.findings.length, 1);
+    assert.deepEqual(offline.findings[0]?.evidenceIds.slice().sort(), current.evidenceIds.slice().sort());
+    assert.equal(offline.drafts.length, 1);
+    const requestId = offline.drafts[0]!.requestId;
+    await eventually(() => [...other.db.staffJobs.iter()].some(j => j.id === offline.jobId &&
+      j.provider?.outcome === 'MODEL_UNAVAILABLE' && j.provider.explanations.length === 0), 'saved provider outage');
     await schedule(second.applicationId, 'LW-3200', second.id);
+    await assert.rejects(officer.reducers.sendClarification({ requestId }), /INVALID_STATE/);
     await eventually(() => find()?.isCurrent === false, 'reviewer sees stale conflict before rerun');
     const rerun = await claim(first.applicationId, 'lw03-corrected');
     assert.deepEqual(rerun.raw.sources, []);

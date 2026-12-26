@@ -1,3 +1,4 @@
+import { FindingExplanation, ProviderStatus } from './components/FindingExplanation';
 import { ComparisonScope } from './components/ComparisonScope';
 import { hasLiveExplanation, requestVerification, type VerificationResult } from './adapters/verification-service';
 import { useEffect, useRef, useState } from 'react';
@@ -243,11 +244,11 @@ function friendlyEvidence(evidence: Evidence, source: ResultDocument | undefined
   return { label, value, citation };
 }
 
-function FindingDetails({ finding, view, evidence, documents }: { finding: ResultFinding; view: CaseNames | null; evidence: readonly Evidence[]; documents: readonly ResultDocument[] }) {
+function FindingDetails({ finding, view, evidence, documents, report, findingKey }: { report?: VerificationResult['provider']; findingKey?: string; finding: ResultFinding; view: CaseNames | null; evidence: readonly Evidence[]; documents: readonly ResultDocument[] }) {
   const info = friendlyFinding(finding, view);
   const cited = finding.evidenceIds.flatMap(id => evidence.filter(entry => entry.id === id));
   const ordered = [...cited.filter(item => item.applicationId === view?.application.id), ...cited.filter(item => item.applicationId !== view?.application.id)];
-  return <details><summary>{info.title}</summary><p>{info.explanation}</p><p className={styles.muted}>{info.whyItMatters}</p><p className={styles.nextStep}><strong>Suggested next step:</strong> {info.nextStep}</p>{ordered.map(item => { const id = item.id; const shown = friendlyEvidence(item, documents.find(entry => entry.id === item.documentId), view); return <blockquote key={id}><p><strong>{shown.label}:</strong> {shown.value}</p><cite>{shown.citation} · {readable(item.extractionMethod)}</cite></blockquote>; })}</details>;
+  return <details><summary>{info.title}</summary><p>{info.explanation}</p><FindingExplanation report={report} findingKey={findingKey ?? finding.id} evidenceIds={finding.evidenceIds} /><p className={styles.muted}>{info.whyItMatters}</p><p className={styles.nextStep}><strong>Suggested next step:</strong> {info.nextStep}</p>{ordered.map(item => { const id = item.id; const shown = friendlyEvidence(item, documents.find(entry => entry.id === item.documentId), view); return <blockquote key={id}><p><strong>{shown.label}:</strong> {shown.value}</p><cite>{shown.citation} · {readable(item.extractionMethod)}</cite></blockquote>; })}</details>;
 }
 
 const incompleteReasons = {
@@ -282,7 +283,7 @@ function ServiceResults({ result, failure }: { result: VerificationResult; failu
     {coverage.skipped > 0 && <p>Skipped equipment records: {coverage.skipped}. Review their identifiers and supporting evidence.</p>}
     <p>Equipment comparison covered {coverage.compared} of {coverage.total} synthetic demo loans. Verification does not approve a loan.</p>
     {result.source === 'uploaded-contract' && <p>{result.filename} · {result.extracted.businessName || 'Business unknown'} · Equipment ID: {result.extracted.identifier || (review.includes('identifier') ? 'Unconfirmed' : 'Missing')}</p>}
-    {findings.map(finding => <FindingDetails key={finding.id} finding={finding} view={view} evidence={view.evidence} documents={view.documents} />)}
+    {findings.map(finding => <FindingDetails key={finding.id} finding={finding} report={ai ? result.provider : undefined} view={view} evidence={view.evidence} documents={view.documents} />)}
     {result.source === 'uploaded-contract' && <details open={review.length > 0}>
       <summary>Source passages</summary>
       <p>{result.filename} · SHA-256 <code>{result.sha256}</code></p>
@@ -293,7 +294,7 @@ function ServiceResults({ result, failure }: { result: VerificationResult; failu
           <cite>{item.locator} · {readable(item.extractionMethod)}</cite>
         </blockquote>)}
     </details>}
-    {review.length ? <p>Resolve the source questions before requesting an explanation.</p> : ai && result.assistantSummary ? <details><summary>AI explanation · {result.model}</summary><SummaryText text={result.assistantSummary} /></details>
+    {review.length ? <p>Resolve the source questions before requesting an explanation.</p> : result.provider ? <ProviderStatus report={result.provider} /> : ai && result.assistantSummary ? <details><summary>AI explanation · {result.model}</summary><SummaryText text={result.assistantSummary} /></details>
       : <p>{result.executionMode === 'fixture' ? 'Demo mode. No live AI was used.' : 'AI explanation unavailable. Showing deterministic checks only.'}</p>}
   </section>;
 }
@@ -540,7 +541,7 @@ export function ContractVerification({ adapter, session }: { adapter: FrontendAd
         </section>}
         {serviceResult && <ServiceResults result={serviceResult} failure={submissionFailure} />}
         {busy && adapter.mode === 'fixture' && import.meta.env.PROD && !serviceResult && <button className={styles.newRun} onClick={reset}>Cancel verification</button>}
-        {complete && !serviceResult && <section className={styles.result}><div><Icon name={currentFindings.length ? 'alert' : 'check'} size={22} /><h2>{incomplete ? 'Review comparison coverage' : currentFindings.length ? `${currentFindings.length} item${currentFindings.length === 1 ? ' needs' : 's need'} review` : 'No concerns returned by these checks'}</h2></div>{job && <ComparisonScope job={job} />}<p>{sample ? 'These are results from the synthetic sample case.' : 'Review the supporting evidence before making a decision.'} Verification does not approve a loan.</p>{currentFindings.map(finding => <FindingDetails key={finding.id} finding={finding} view={view} evidence={view?.evidence ?? []} documents={view?.documents ?? []} />)}</section>}
+        {complete && !serviceResult && <section className={styles.result}><div><Icon name={currentFindings.length ? 'alert' : 'check'} size={22} /><h2>{incomplete ? 'Review comparison coverage' : currentFindings.length ? `${currentFindings.length} item${currentFindings.length === 1 ? ' needs' : 's need'} review` : 'No concerns returned by these checks'}</h2></div>{job && <ComparisonScope job={job} />}<p>{sample ? 'These are results from the synthetic sample case.' : 'Review the supporting evidence before making a decision.'} Verification does not approve a loan.</p>{currentFindings.map(finding => <FindingDetails key={finding.id} finding={finding} findingKey={finding.deduplicationKey} report={job?.comparison?.current ? job.provider : undefined} view={view} evidence={view?.evidence ?? []} documents={view?.documents ?? []} />)}</section>}
         {(complete || failed || (messages.length > 0 && !running)) && <button className={styles.newRun} disabled={running} onClick={reset}>New verification</button>}
         {adapter.mode === 'fixture' && !running && !jobId && (!messages.length || failed) && <div className={styles.sample}><button disabled={!applicationId} onClick={() => void runSample()}>Try a sample verification<Icon name="arrow" size={15} /></button><span>Sample documents · No client data</span></div>}
       </>}

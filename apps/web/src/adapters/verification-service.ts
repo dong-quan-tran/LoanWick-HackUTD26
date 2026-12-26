@@ -1,10 +1,11 @@
 import { normalizeIdentifier } from '@loanwick/analysis';
 import { z } from 'zod';
-import { ApplicationSchema, CentsSchema, DocumentMetadataSchema, EvidenceSchema, FindingSchema, IdSchema, ToolEventSchema } from '@loanwick/contracts';
+import { ProviderReportSchema, ApplicationSchema, CentsSchema, DocumentMetadataSchema, EvidenceSchema, FindingSchema, IdSchema, ToolEventSchema } from '@loanwick/contracts';
 
 const RelatedApplicationSchema = ApplicationSchema.pick({ id: true, businessName: true, amountCents: true, currency: true });
 const findingShape = FindingSchema.shape;
 export const VerifiedUploadSchema = z.object({
+  provider: ProviderReportSchema.optional(),
   assistantSummary: z.string().nullable(), explanationError: z.string().min(1).optional(),
   coverage: z.object({
     status: z.enum(['missing', 'unsupported', 'empty', 'partial', 'complete']),
@@ -62,6 +63,10 @@ export async function requestVerification(upload?: { file: File; sha256: string 
         ? body.message.slice(0, 500) : `The verification service did not finish (HTTP ${response.status}).`;
       throw new Error(message);
     }
+    // Invalid optional prose must not discard the validated document or its findings.
+    if (body && typeof body === 'object' && 'provider' in body && !ProviderReportSchema.safeParse(body.provider).success) {
+      body = { ...body, provider: undefined, assistantSummary: null, explanationError: 'INVALID_MODEL_OUTPUT' };
+    }
     const parsed = resultSchema.safeParse(body);
     if (!parsed.success) throw new Error('The verification service returned incomplete results. No AI result was confirmed.');
     const result = parsed.data;
@@ -88,6 +93,12 @@ export async function requestVerification(upload?: { file: File; sha256: string 
         (compared && !['complete', 'partial'].includes(status)) ||
         (result.source === 'uploaded-contract' && compared && normalizeIdentifier(result.extracted.identifier).state !== 'valid')) {
       throw new Error('The verification service returned inconsistent comparison details.');
+    }
+    const report = result.provider;
+    if (report?.outcome === 'succeeded' && (report.explanations.length !== result.findings.length ||
+        !result.findings.every(f => report.explanations.some(e => e.findingKey === f.id &&
+          e.evidenceIds.every(id => f.evidenceIds.includes(id) && result.case.evidence.some(item => item.id === id)))))) {
+      return { ...result, provider: undefined, assistantSummary: null, explanationError: 'INVALID_MODEL_OUTPUT' };
     }
     return result;
   } catch (error) {

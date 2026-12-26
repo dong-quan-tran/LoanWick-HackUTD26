@@ -69,6 +69,14 @@ const portfolioMember = t.object('PortfolioMember', {
   applicationId: t.string(), collateralRevision: t.u32(), active: t.bool(),
   comparable: t.bool(), matched: t.bool(), skipped: t.u32(),
 })
+export const providerReport = t.object('ProviderReport', {
+  outcome: t.string(), model: t.string(), durationMs: t.u32(),
+  explanations: t.array(t.object('FindingExplanation', {
+    findingKey: t.string(), text: t.string(), evidenceIds: refs(),
+  })),
+})
+const providerReports = table({ name: 'provider_reports' }, { jobId: id(), report: providerReport })
+
 export const comparisons = table({ name: 'comparisons' }, {
   id: id(), targetComparable: t.bool(), targetSkipped: t.u32(), members: t.array(portfolioMember),
 })
@@ -150,7 +158,7 @@ const admins = table({ name: 'demo_admins' }, { identity: t.identity().primaryKe
 
 export const db = schema({
   admins, users, applications, documents, evidence, collateral, entityRecords, matchCandidates,
-  paymentInstructions, comparisons, investigationJobs, leaseTimers, toolEvents, findings, clarificationRequests,
+  paymentInstructions, providerReports, comparisons, investigationJobs, leaseTimers, toolEvents, findings, clarificationRequests,
   borrowerResponses, uploadGrants, downloadGrants, reviewRecords, auditEvents, demoReleases,
 })
 

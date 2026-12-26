@@ -185,3 +185,27 @@ test('a scan never gets an automatic clearance', async ({ page }) => {
   }
   await expect(page.getByText('Added to Applications for review.')).toHaveCount(0);
 });
+
+for (const valid of [true, false]) {
+  test(`a ${valid ? 'supported' : 'foreign'} AI citation keeps the deterministic sources visible`, async ({ page }) => {
+    await page.route('**/api/investigate', async route => {
+      const data = await (await route.fetch({ url: api })).json();
+      const text = 'Compare the schedule with the purchase receipt.';
+      const explanations = data.findings.map((finding: { id: string; evidenceIds: string[] }) => ({
+        findingKey: finding.id, text, evidenceIds: valid ? finding.evidenceIds : ['ev-unrelated'],
+      }));
+      await route.fulfill({ json: { ...data, executionMode: 'live', model: 'synthetic-model', assistantSummary: text,
+        provider: { model: 'synthetic-model', outcome: 'succeeded', durationMs: 12, explanations } } });
+    });
+    await select(page, 'FL-004821');
+    await page.locator('section[aria-label="Verification results"] summary').first().click();
+    await expect(page.locator('cite').filter({ hasText: 'Northline' }).first()).toBeVisible();
+    if (valid) {
+      await page.getByText('AI explanation · synthetic-model').first().click();
+      await expect(page.getByText('Compare the schedule with the purchase receipt.').first()).toBeVisible();
+    } else {
+      await expect(page.getByText(/AI explanation unavailable/)).toBeVisible();
+      await expect(page.getByText(/purchase receipt|ev-unrelated/)).toHaveCount(0);
+    }
+  });
+}

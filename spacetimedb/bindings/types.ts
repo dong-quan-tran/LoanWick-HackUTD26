@@ -238,6 +238,13 @@ export const EvidenceInput = __t.object("EvidenceInput", {
 });
 export type EvidenceInput = __Infer<typeof EvidenceInput>;
 
+export const FindingExplanation = __t.object("FindingExplanation", {
+  findingKey: __t.string(),
+  text: __t.string(),
+  evidenceIds: __t.array(__t.string()),
+});
+export type FindingExplanation = __Infer<typeof FindingExplanation>;
+
 export const FindingInput = __t.object("FindingInput", {
   type: __t.string(),
   severity: __t.string(),
@@ -337,6 +344,9 @@ export const InvestigationJobs = __t.object("InvestigationJobs", {
 export type InvestigationJobs = __Infer<typeof InvestigationJobs>;
 
 export const JobSummary = __t.object("JobSummary", {
+  get provider() {
+    return __t.option(ProviderReport);
+  },
   get comparison() {
     return __t.option(ComparisonSummary);
   },
@@ -417,6 +427,24 @@ export const PortfolioMember = __t.object("PortfolioMember", {
   skipped: __t.u32(),
 });
 export type PortfolioMember = __Infer<typeof PortfolioMember>;
+
+export const ProviderReport = __t.object("ProviderReport", {
+  outcome: __t.string(),
+  model: __t.string(),
+  durationMs: __t.u32(),
+  get explanations() {
+    return __t.array(FindingExplanation);
+  },
+});
+export type ProviderReport = __Infer<typeof ProviderReport>;
+
+export const ProviderReports = __t.object("ProviderReports", {
+  jobId: __t.string(),
+  get report() {
+    return ProviderReport;
+  },
+});
+export type ProviderReports = __Infer<typeof ProviderReports>;
 
 export const ReleaseReadiness = __t.object("ReleaseReadiness", {
   applicationId: __t.string(),

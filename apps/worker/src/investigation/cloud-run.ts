@@ -3,6 +3,7 @@ import { DatabaseAdapterError, toAnalysisSnapshot, type DatabaseFindingInput, ty
 
 import type { WorkerConfig } from "../config/load-config.js";
 import { WorkerRunError } from "../errors.js";
+import { FixtureProvider } from "../provider/fixture-provider.js";
 import { createProvider } from "../provider/create-provider.js";
 import { databaseFindings, type CaseToolEvent } from "./case-tools.js";
 import { type CaseRun, runCaseInvestigation } from "./run-case.js";
@@ -110,6 +111,7 @@ export type InvestigationClient = {
       claimEpoch: number;
       modelId: string | undefined;
       findings: DatabaseFindingInput[];
+      provider?: CaseRun["provider"];
     }): Promise<void>;
     failInvestigation(args: { jobId: string; claimEpoch: number; errorCode: string }): Promise<void>;
     createClarificationDraft?(args: { requestId: string; findingId: string; template: string }): Promise<void>;
@@ -188,11 +190,23 @@ export async function runClaimedInvestigation(input: {
       throw new WorkerRunError("TIMEOUT", "case investigation timed out");
     }
     const analysis = analysisFrom(claimed);
-    const result = await (input.investigate ?? defaultInvestigate)({
-      snapshot: analysis,
-      maxSteps: input.config.maxSteps,
-      signal: input.signal,
-    });
+    const authoritative = await databaseFindings(analysis);
+    const started = Date.now();
+    let result: CaseRun;
+    try {
+      result = await (input.investigate ?? defaultInvestigate)({
+        snapshot: analysis,
+        maxSteps: input.config.maxSteps,
+        signal: AbortSignal.any([input.signal, AbortSignal.timeout(Math.min(input.config.timeoutMs, 90_000))]),
+      });
+    } catch (error) {
+      const outcome = failureCode(error);
+      if (!modelId || outcome === "WORKER_ERROR") throw error;
+      result = {
+        executionMode: "live", model: modelId, findings: authoritative, assistantSummary: "", toolEvents: [],
+        provider: { outcome, model: modelId, durationMs: Date.now() - started, explanations: [] },
+      };
+    }
     const latest = currentSnapshot();
     if (cancelled()) {
       throw new WorkerRunError("CANCELLED", "the officer cancelled this investigation");
@@ -204,7 +218,6 @@ export async function runClaimedInvestigation(input: {
       await fail("WORKER_ERROR");
       throw new WorkerRunError("STALE_RESULTS", "the claimed snapshot changed before completion");
     }
-    const authoritative = await databaseFindings(analysis);
     if (JSON.stringify(result.findings) !== JSON.stringify(authoritative)) {
       await fail("INVALID_MODEL_OUTPUT");
       throw new WorkerRunError("INVALID_ARGUMENTS", "refusing to store findings the deterministic check did not produce");
@@ -217,7 +230,7 @@ export async function runClaimedInvestigation(input: {
     if (completed) {
       throw new WorkerRunError("CONFIG", "refusing to replay a completed investigation write");
     }
-    const completion = { jobId: job.id, claimEpoch: epoch, modelId, findings: authoritative };
+    const completion = { jobId: job.id, claimEpoch: epoch, modelId, findings: authoritative, provider: result.provider };
     try {
       await retrySame(() => client.reducers.completeInvestigation(completion));
     } catch (error) {
@@ -246,7 +259,7 @@ export async function runClaimedInvestigation(input: {
       ...drafted,
     };
   } catch (error) {
-    if (terminal || (error instanceof WorkerRunError && (error.code === "CANCELLED" || error.code === "LEASE_LOST"))) {
+    if (completed || terminal || (error instanceof WorkerRunError && (error.code === "CANCELLED" || error.code === "LEASE_LOST"))) {
       throw error;
     }
     await recordIfPossible(error);
@@ -303,7 +316,7 @@ export async function runClaimedInvestigation(input: {
       if (findingId === undefined) {
         continue;
       }
-      const template = result.clarificationTemplate ?? templateForFinding(result.findings[index]?.type);
+      const template = templateForFinding(result.findings[index]?.type);
       const requestId = draftRequestId(job.id, findingId);
       try {
         if (client.reducers.createClarificationDraft === undefined) {
@@ -320,7 +333,7 @@ export async function runClaimedInvestigation(input: {
 
   function defaultInvestigate(investigation: { snapshot: AnalysisSnapshot; maxSteps: number; signal: AbortSignal }) {
     return runCaseInvestigation({
-      provider: createProvider(input.config),
+      provider: claimed.executionMode === "fixture" ? new FixtureProvider() : createProvider(input.config),
       snapshot: investigation.snapshot,
       maxSteps: investigation.maxSteps,
       signal: investigation.signal,

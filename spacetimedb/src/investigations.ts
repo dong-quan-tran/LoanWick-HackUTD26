@@ -4,7 +4,7 @@ import {
   activeJob, actor, audit, caseFor, deadline, requireCondition, requireDistinct,
   requireEditable, requireId, requireText, revisions, syncStage, validateEvidence,
 } from './domain'
-import { db, findingInputFields, leaseTimers, type InvestigationJob, type WriteContext } from './schema'
+import { db, findingInputFields, providerReport, leaseTimers, type InvestigationJob, type WriteContext } from './schema'
 
 import { captureComparison, comparisonId, jobEvidence, matchesRevisions, relatedSources, sourcesMatch, verifiesOwnershipConflict } from './scope'
 
@@ -140,7 +140,7 @@ export const recordToolEvent = db.reducer({
 const findingInput = t.object('FindingInput', findingInputFields)
 
 export const completeInvestigation = db.reducer({
-  jobId: t.string(), claimEpoch: t.u32(), modelId: t.option(t.string()), findings: t.array(findingInput),
+  jobId: t.string(), claimEpoch: t.u32(), modelId: t.option(t.string()), findings: t.array(findingInput), provider: t.option(providerReport),
 }, (ctx, args) => {
   const worker = actor(ctx, 'worker')
   const job = jobFor(ctx, args.jobId, worker.organizationId)
@@ -219,6 +219,21 @@ export const completeInvestigation = db.reducer({
       }))
     }
     acceptedFindingIds.push(id)
+  }
+  // Optional prose cannot change a deterministic finding or block its commit.
+  const report = args.provider
+  if (job.executionMode === 'live' && report && report.model.trim() && report.model.length <= 120) {
+    const keys = new Set(report.explanations.map(item => item.findingKey))
+    const valid = report.outcome === 'succeeded' && keys.size === args.findings.length &&
+      report.explanations.length === keys.size && report.explanations.every(item => {
+        const finding = args.findings.find(f => f.deduplicationKey === item.findingKey)
+        return finding && item.text.trim() && item.text.length <= 1000 && item.evidenceIds.length > 0 &&
+          new Set(item.evidenceIds).size === item.evidenceIds.length &&
+          item.evidenceIds.every(id => finding.evidenceIds.includes(id))
+      })
+    const outcome = ['MODEL_TIMEOUT', 'MODEL_UNAVAILABLE', 'INVALID_MODEL_OUTPUT'].includes(report.outcome)
+      ? report.outcome : 'INVALID_MODEL_OUTPUT'
+    ctx.db.providerReports.insert({ jobId: job.id, report: valid ? report : { ...report, outcome, explanations: [] } })
   }
   stopJob(ctx, { ...job, modelId, acceptedFindingIds }, 'succeeded')
   audit(ctx, application.id, worker.id, 'investigation_completed', job.id)

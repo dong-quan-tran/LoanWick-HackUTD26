@@ -1,3 +1,4 @@
+import { WorkerRunError } from "../src/errors.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -47,7 +48,7 @@ class MemoryClient implements InvestigationClient {
   outcomes: WorkerJobOutcome[] = [];
   claims = 0;
   events: { sequence: number; status: string; inputSummary: string; outputSummary: string; durationMs: number }[] = [];
-  completions: { modelId: string | undefined; titles: string[] }[] = [];
+  completions: { modelId: string | undefined; findings: DatabaseFindingInput[]; titles: string[] }[] = [];
   failures: string[] = [];
   drafts: { template: string; findingId: string }[] = [];
   order: string[] = [];
@@ -88,7 +89,7 @@ class MemoryClient implements InvestigationClient {
       },
       completeInvestigation: async (args) => {
         this.order.push("complete");
-        this.completions.push({ modelId: args.modelId, titles: args.findings.map((finding) => finding.title) });
+        this.completions.push({ modelId: args.modelId, findings: args.findings, titles: args.findings.map((finding) => finding.title) });
         if (this.completeFailures > 0) {
           this.completeFailures -= 1;
           throw new Error("temporarily unavailable");
@@ -433,4 +434,20 @@ describe("claimed investigation session", () => {
     expect(client.completions).toEqual([]);
     expect(client.failures).toEqual(["INVALID_MODEL_OUTPUT"]);
   });
+});
+
+it.each([
+  ["TIMEOUT", "MODEL_TIMEOUT"],
+  ["PROVIDER_ERROR", "MODEL_UNAVAILABLE"],
+  ["INVALID_ARGUMENTS", "INVALID_MODEL_OUTPUT"],
+] as const)("preserves validated findings and unsent drafts on %s", async (code, outcome) => {
+  const client = new MemoryClient(excavatorView());
+  client.snaps[1]!.executionMode = "live";
+  const baseline = await run(new MemoryClient(excavatorView()));
+  const result = await run(client, liveConfig, async () => { throw new WorkerRunError(code, "private detail"); });
+  expect(client.failures).toEqual([]);
+  expect(client.completions[0]?.findings).toEqual(baseline.findings);
+  expect(result.provider).toMatchObject({ outcome, explanations: [], model: liveConfig.nvidiaModel });
+  expect(result.drafts[0]).toMatchObject({ sent: false, state: "draft" });
+  expect(JSON.stringify(client.completions)).not.toContain("private detail");
 });
