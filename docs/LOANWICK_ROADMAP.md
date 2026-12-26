@@ -19,7 +19,7 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 | LW-04 | Access controls and document lifecycle | LW-02, LW-03 | Done | [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5) · Merged at 6c26936 |
 | LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Done | [PR #6](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/6) · Merged at d2d0f11 |
 | LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | Done | [PR #7](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/7) · Merged at 91f2219 |
-| LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | In review | [Evaluation results](EVALUATION.md) · Review `7-evaluation-ci` |
+| LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | In review | [PR #8](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/8) · [Evaluation results](EVALUATION.md) |
 | LW-08 | Reproducible release and demo | LW-07 | Planned | Rehearse deployment and rollback |
 
 Use **Planned → Ready → In progress → In review → Done**. Use **Blocked** with a specific dependency and the next unblocking action. Mark a milestone Done when its acceptance criteria pass and the change has landed on the fork's main branch. Link the merged PR or commit in the table. LW-00 is preparation and excluded from the total.
@@ -32,7 +32,7 @@ Use **Planned → Ready → In progress → In review → Done**. Use **Blocked*
 
 **Resume here**
 
-Check the PR for `7-evaluation-ci` for new commits, reviews and hosted checks. After merge, record the main commit, mark LW-07 Done (7 of 8) and move LW-08 to Ready. Begin with a clean checkout and verify the README setup and synthetic demo reset before the release rehearsal.
+Check [PR #8](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/8) on `7-evaluation-ci` for new commits, reviews and hosted checks. After merge, record the main commit, mark LW-07 Done (7 of 8) and move LW-08 to Ready. Begin with a clean checkout and verify the README setup and synthetic demo reset before the release rehearsal.
 
 **Copy into a new chat**
 
