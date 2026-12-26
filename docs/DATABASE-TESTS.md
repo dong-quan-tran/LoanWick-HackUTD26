@@ -5,8 +5,9 @@ The current checkout includes the database module, generated bindings, analysis 
 ## Verified
 
 - SpacetimeDB CLI/server/SDK 2.14.0, Node 24.
-- Database suite: 13 passing tests; analysis bridge: 10 passing tests (counts include parent tests).
+- Database suite: 14 passing tests; analysis bridge: 10 passing tests (counts include parent tests).
 - Shared suite: 95 passing tests; typechecking and fixture evaluation pass.
+- Deactivation removes live access and cancels uncommitted uploads for the affected borrower, officer or worker. Tests check fresh authorization after reactivation, denied role reassignment, independent grants, retained receipts and one audit event per cancellation.
 - Both live suites run against disposable loopback-only in-memory databases. No model or payment API is called.
 - Fresh seed produces the high ownership conflict and USD 1.15 million confirmed-group finding without test-only document uploads.
 - All 17 seeded documents have matching canonical source hashes; all 23 seed evidence excerpts and line locations are checked against actual source text.
@@ -45,6 +46,6 @@ Legacy collateral needs an explicit asset namespace. Finding keys are hashed to 
 
 The worker projection has no review history, so payment/readiness state remains authoritative on the server. The supplied HTTPS upload handler is now tested end to end: secret-hash authorization, grant claim before body acceptance, real bytes staged in private temporary storage, fixture JSON extraction, database attachment, and replay rejection. Tests use a locally trusted certificate and never forward a user database token. The connected PDF workflow covers confirmation retries, explicit replacement, stale results and changes in coverage from four to five of seven other applications. Chromium separately verifies history across officer and reviewer sessions.
 
-This branch combines unmerged database work for validation. Keep the draft PR separate until the database owner is ready.
+The policy suite checks borrower message content and case isolation, role reassignment denial, grant expiry, single use and deactivation in an existing session. The HTTPS tests compare original bytes and check the access audit. The connected browser suite downloads an officer-uploaded PDF as a reviewer and compares the file byte for byte. Worker intake tests cover the separate [retention rules](AUTHORIZED-UPLOAD.md#retention-and-cleanup).
 
 CI exposed independent subscription timing: a worker terminal outcome can arrive before the officer view refreshes. The bridge waits for the accepted job ID and current finding revision before checking the officer projection.

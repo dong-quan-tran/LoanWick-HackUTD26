@@ -8,15 +8,15 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 
 ## Progress tracker
 
-**Updated 2026-12-23 · 2 of 8 milestones complete · In review [LW-03](#lw-03--persistent-portfolio-comparisons)**
+**Updated 2026-12-24 · 3 of 8 milestones complete · In review [LW-04](#lw-04--access-controls-and-document-lifecycle)**
 
 | ID | Deliverable | Depends on | Status | Evidence or next action |
 | --- | --- | --- | --- | --- |
 | LW-00 | Audit and local baseline | — | Done | [Baseline](#baseline) at b7501f7 |
 | LW-01 | Accurate results and explicit demo mode | LW-00 | Done | [PR #2](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/2) · Merged at 2825bde |
 | LW-02 | Document intake and source citations | LW-01 | Done | [PR #3](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/3) · Merged at 8034c44 |
-| LW-03 | Persistent portfolio comparisons | LW-01, LW-02 | In review | [PR #4](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/4) · [Upload trace](AUTHORIZED-UPLOAD.md) |
-| LW-04 | Access controls and document lifecycle | LW-02, LW-03 | Planned | Verify isolation before using any private data |
+| LW-03 | Persistent portfolio comparisons | LW-01, LW-02 | Done | [PR #4](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/4) · Merged at f44c423 |
+| LW-04 | Access controls and document lifecycle | LW-02, LW-03 | In review | [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5) · Verify checks and merge |
 | LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Planned | Exercise provider failure and citation checks |
 | LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | Planned | Test a case from finding to resolution |
 | LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | Planned | Add tests with each milestone, consolidate here |
@@ -26,11 +26,13 @@ Use **Planned → Ready → In progress → In review → Done**. Use **Blocked*
 
 ## Session handoff
 
-**2026-12-23 · LW-03 in review.** PR #4 connects authorized intake, explicit schedule replacement and saved portfolio comparisons. A separate reviewer sees the original conflict go stale before a rerun. Activity & audit retains the previous snapshot. The database tests also change a previously nonmatching case and verify that an in-flight comparison cannot commit against the old scope.
+**2026-12-24 · LW-04 in review.** [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5) on `4-upload-revocation` builds on main at `f44c423`. Disabling a reader, uploader or assigned worker cancels their outstanding grants. Reactivation requires fresh authorization. The connected client can download current originals through the [local HTTPS worker](AUTHORIZED-UPLOAD.md). Release requires a fresh permission check and creates an audit event. Use synthetic files only. The demo keeps attached originals for 30 days and removes eligible revoked staging files after 24 hours.
+
+**Verification** — Local checks passed with 95 shared, 57 web, 68 worker, 24 disposable database and 40 browser tests, including a byte-for-byte reviewer download. Seed evaluation, type checks and both web builds passed. Publish the matching database module, worker and client together. No external model or production deployment was tested.
 
 **Resume here**
 
-Review PR #4 and mark LW-03 Done once it lands on the fork. Start LW-04 with access isolation and original-file retention. [The local trace](AUTHORIZED-UPLOAD.md) covers synthetic PDFs, disposable SpacetimeDB and deterministic analysis. Production deployment, original downloads and live provider checks remain separate.
+Check PR #5 for new commits, reviews and CI results. Once merged, record the main commit, mark LW-04 Done (4 of 8) and move LW-05 to Ready. Start LW-05 with a test that rejects citations outside the validated finding's source IDs while preserving deterministic results.
 
 **Copy into a new chat**
 
@@ -86,9 +88,9 @@ Before LW-01 the UI could give the same reassuring message for the last two case
 
 ### LW-04 · Access controls and document lifecycle
 
-- [ ] Enforce officer, borrower, reviewer and worker access on the server throughout development. Test cross-case denial, revoked access, expired grants and role changes.
-- [ ] Restrict original-file retrieval, log authorized access and define retention and deletion behavior. Keep credentials and private file locations out of browser bundles, logs and test artifacts.
-- [ ] Restrict borrower messages and projections to approved own-case context. Test that another business's name, identifiers and excerpts stay private.
+- [x] Enforce officer, borrower, reviewer and worker access on the server throughout development. Test cross-case denial, revoked access, expired grants and role changes.
+- [x] Restrict original-file retrieval, log authorized access and define retention and deletion behavior. Keep credentials and private file locations out of browser bundles, logs and test artifacts.
+- [x] Restrict borrower messages and projections to approved own-case context. Test that another business's name, identifiers and excerpts stay private.
 
 **Acceptance** — Automated role tests verify allowed and denied reads, downloads and actions. A revoked session cannot retrieve a previously accessible document.
 
@@ -157,3 +159,5 @@ Use synthetic data for development and public demos. A match is a review concern
 - **2026-12-23** — Merged LW-02 and tested a real HTTPS upload, reviewer reload and correction against disposable SpacetimeDB for LW-03.
 - **2026-12-23** — Connected the local HTTPS worker and officer confirmation screen for initial collateral schedules. Added a second-session reviewer test.
 - **2026-12-23** — Verified schedule replacement, stale results and portfolio history in Chromium for PR #4.
+- **2026-12-23** — Merged LW-03 and started LW-04 with permanent upload grant revocation on account deactivation.
+- **2026-12-24** — Completed LW-04 implementation in [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5). Verified original downloads, revocation in an existing session, borrower isolation and retention cleanup.

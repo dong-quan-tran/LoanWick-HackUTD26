@@ -178,6 +178,29 @@ export const Documents = __t.object("Documents", {
 });
 export type Documents = __Infer<typeof Documents>;
 
+export const DownloadGrants = __t.object("DownloadGrants", {
+  secretHash: __t.string(),
+  readerId: __t.string(),
+  workerIdentity: __t.identity(),
+  uploadId: __t.string(),
+  applicationId: __t.string(),
+  documentId: __t.string(),
+  version: __t.u32(),
+  sha256: __t.string(),
+  expiresAt: __t.timestamp(),
+});
+export type DownloadGrants = __Infer<typeof DownloadGrants>;
+
+export const DownloadSummary = __t.object("DownloadSummary", {
+  secretHash: __t.string(),
+  uploadId: __t.string(),
+  applicationId: __t.string(),
+  documentId: __t.string(),
+  sha256: __t.string(),
+  expiresAt: __t.timestamp(),
+});
+export type DownloadSummary = __Infer<typeof DownloadSummary>;
+
 export const EntityRecords = __t.object("EntityRecords", {
   id: __t.string(),
   applicationId: __t.string(),
@@ -582,6 +605,9 @@ export type Users = __Infer<typeof Users>;
 
 export const WorkerAvailableJobs = __t.object("WorkerAvailableJobs", {});
 export type WorkerAvailableJobs = __Infer<typeof WorkerAvailableJobs>;
+
+export const WorkerDownloads = __t.object("WorkerDownloads", {});
+export type WorkerDownloads = __Infer<typeof WorkerDownloads>;
 
 export const WorkerJobOutcome = __t.object("WorkerJobOutcome", {
   id: __t.string(),

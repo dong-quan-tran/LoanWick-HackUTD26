@@ -124,6 +124,12 @@ export const uploadGrants = table({ name: 'upload_grants' }, {
   revokedAt: t.option(t.timestamp()), attachedDocumentId: t.option(t.string()),
 })
 
+export const downloadGrants = table({ name: 'download_grants' }, {
+  secretHash: id(), readerId: indexedId(), workerIdentity: t.identity().index('btree'),
+  uploadId: t.string(), applicationId: t.string(), documentId: t.string(), version: t.u32(),
+  sha256: t.string(), expiresAt: t.timestamp(),
+})
+
 export const reviewRecords = table({ name: 'review_records' }, {
   id: id(), applicationId: indexedId(), checkType: t.string(), observedRelevantRevision: t.u32(),
   status: t.string(), rationale: t.string(), evidenceIds: refs(), reviewerId: t.string(),
@@ -145,7 +151,7 @@ const admins = table({ name: 'demo_admins' }, { identity: t.identity().primaryKe
 export const db = schema({
   admins, users, applications, documents, evidence, collateral, entityRecords, matchCandidates,
   paymentInstructions, comparisons, investigationJobs, leaseTimers, toolEvents, findings, clarificationRequests,
-  borrowerResponses, uploadGrants, reviewRecords, auditEvents, demoReleases,
+  borrowerResponses, uploadGrants, downloadGrants, reviewRecords, auditEvents, demoReleases,
 })
 
 type LoanwickSchema = typeof db.schemaType

@@ -18,7 +18,7 @@ function opensslCommand() {
 }
 
 export async function startUploadTestServer(
-  test: TestContext, worker: Parameters<typeof createUploadServer>[1], store: Parameters<typeof createUploadServer>[2],
+  test: TestContext, worker: Parameters<typeof createUploadServer>[1], store: Parameters<typeof createUploadServer>[2], originalRoot?: string,
 ) {
   const directory = mkdtempSync(join(tmpdir(), 'loanwick-upload-tls-'))
   const keyPath = join(directory, 'local.key')
@@ -31,21 +31,21 @@ export async function startUploadTestServer(
     '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', keyPath, '-out', certPath],
   { stdio: 'ignore' })
   const cert = readFileSync(certPath)
-  const server = createUploadServer({ key: readFileSync(keyPath), cert, allowedOrigin: 'https://loanwick.test' }, worker, store)
+  const server = createUploadServer({ key: readFileSync(keyPath), cert, originalRoot, allowedOrigin: 'https://loanwick.test' }, worker, store)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   test.after(() => new Promise<void>(resolve => server.close(() => resolve())))
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('HTTPS test server has no port')
 
-  return function send(headers: Record<string, string | number>, bytes: Buffer, method: 'POST' | 'OPTIONS' = 'POST') {
+  return function send(headers: Record<string, string | number>, bytes: Buffer, method: 'POST' | 'OPTIONS' = 'POST', path = '/documents/upload') {
     return new Promise<{ status: number | undefined; continued: boolean; body: string; allowedOrigin?: string }>((resolve, reject) => {
       let continued = false
-      const bodyHeaders = method === 'POST' ? { expect: '100-continue', 'content-length': bytes.length } : {}
-      const upload = request({ host: '127.0.0.1', port: address.port, ca: cert, path: '/documents/upload',
+      const bodyHeaders = method === 'POST' && bytes.length ? { expect: '100-continue', 'content-length': bytes.length } : {}
+      const upload = request({ host: '127.0.0.1', port: address.port, ca: cert, path,
         method, headers: { ...bodyHeaders, ...headers } }, response => {
         let body = ''
-        response.setEncoding('utf8').on('data', chunk => { body += chunk })
+        response.setEncoding(path === '/documents/original' ? 'latin1' : 'utf8').on('data', chunk => { body += chunk })
         response.on('end', () => resolve({ status: response.statusCode, continued, body,
           allowedOrigin: response.headers['access-control-allow-origin'] }))
         response.on('error', reject)
@@ -56,7 +56,7 @@ export async function startUploadTestServer(
       })
       upload.on('error', reject)
       upload.setTimeout(5000, () => upload.destroy(new Error('Upload response timed out')))
-      if (method === 'POST') upload.flushHeaders()
+      if (method === 'POST' && bytes.length) upload.flushHeaders()
       else upload.end()
     })
   }

@@ -41,8 +41,8 @@ test('shared analysis against a real database', { timeout: 60_000 }, async suite
   }
   const [officer, reviewer, worker] = await Promise.all([
     connect('officer', ['staff_applications', 'staff_collateral', 'staff_jobs', 'staff_findings', 'staff_documents', 'staff_evidence', 'staff_readiness', 'staff_match_candidates', 'my_upload_grants']),
-    connect('reviewer', ['staff_applications', 'staff_readiness']),
-    connect('worker', ['worker_snapshots', 'worker_job_outcomes', 'worker_upload_grants']),
+    connect('reviewer', ['staff_applications', 'staff_readiness', 'staff_audit_events']),
+    connect('worker', ['worker_snapshots', 'worker_job_outcomes', 'worker_upload_grants', 'worker_downloads']),
   ]);
   const app = (id: string) => [...officer.db.staffApplications.iter()].find(a => a.id === id);
   const outcome = (id: string) => [...worker.db.workerJobOutcomes.iter()].find(j => j.id === id);
@@ -209,7 +209,7 @@ test('shared analysis against a real database', { timeout: 60_000 }, async suite
       assert.deepEqual(readAuthorizedDownload(root, stored.storageKey, input.applicationId), input.bytes);
       assert.throws(() => readAuthorizedDownload(root, stored.storageKey, 'other-application'));
       return stored;
-    });
+    }, root);
     async function upload(applicationId: string, identifier: string, documentType: string, replaces?: string) {
       const bytes = makeTextPdf(['SYNTHETIC DEMO DOCUMENT', 'Equipment serial number: ' + identifier,
         'Demo borrower claims sole and exclusive ownership of the listed equipment.']);
@@ -225,6 +225,17 @@ test('shared analysis against a real database', { timeout: 60_000 }, async suite
       assert.equal(doc.applicationId, applicationId);
       assert.equal(doc.sha256, createHash('sha256').update(bytes).digest('hex'));
       assert.equal(doc.version, replaces ? 2 : 1);
+      const ticket = await createUploadCapability();
+      await reviewer.reducers.authorizeDownload({ documentId, version: doc.version, secretHash: ticket.secretHash, ttlSeconds: 30 });
+      await eventually(() => [...worker.db.workerDownloads.iter()].some(g => g.secretHash === ticket.secretHash), 'download authorized');
+      const retrieve = () => send({ 'X-Download-Secret': ticket.secret }, Buffer.alloc(0), 'POST', '/documents/original');
+      const original = await retrieve();
+      assert.equal(original.status, 200);
+      assert.deepEqual(Buffer.from(original.body, 'latin1'), bytes);
+      assert.equal((await retrieve()).status, 403);
+      await eventually(() => [...reviewer.db.staffAuditEvents.iter()].some(e => e.action === 'original_accessed' &&
+        e.applicationId === applicationId && e.safeDetails === documentId + ' v' + doc.version), 'original access audit');
+
       assert.equal('storageKey' in doc, false);
       assert.equal((await send(headers, bytes)).status, 403);
       const evidence = [...officer.db.staffEvidence.iter()].filter(e => e.documentId === doc.id);

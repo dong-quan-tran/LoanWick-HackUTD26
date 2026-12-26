@@ -58,6 +58,19 @@ Each worker claim records a private snapshot keyed by job and claim epoch. The d
 
 The browser test compares four of seven other applications. Correcting the matching schedule marks the previous result stale before a new snapshot shows zero matches. The database test then confirms equipment on another case, rejects completion against the earlier scope and verifies five of seven cases are comparable. Publish the matching module and client together. Rerun investigations that predate stored scopes.
 
-## Staging cleanup
+## Original downloads
 
-Use a separate private directory per database. On startup and hourly the local intake service checks for files at least 24 hours old. It removes a file and its metadata only when the stored key and application match a revoked grant with no attached document. Unknown, claimed, attached and legacy files remain for reconciliation. This does not implement a retention policy for saved originals. Database restart recovery and production deployment remain untested.
+Publish the matching database module, generated client and HTTPS worker together. The worker subscribes to `worker_downloads`. Only current documents with an attached upload receipt and a retained local original can be retrieved. Officers and reviewers need access to the case in their organization. Borrowers can retrieve only their own uploads on their own cases.
+
+The client requests a single-use grant lasting at most 60 seconds. It submits the secret to `POST /documents/original` in the `x-download-secret` header over HTTPS. Keep that header out of logs. The database stores only the digest of the secret. The assigned worker matches the private receipt and verifies the bytes against the document hash. Immediately before release, the database rechecks the reader, worker, case, version and expiry, consumes the grant and records `original_accessed`. This event records authorization to release bytes. It cannot establish whether a browser saved the file. The response uses `no-store` and the client verifies the bytes again.
+
+Deactivation cancels outstanding grants. Reactivation requires a new request. Previously downloaded copies remain outside the service's control.
+
+## Retention and cleanup
+
+Use a separate private directory per database. The local worker checks on startup and hourly while running. These limits are demo defaults for synthetic files.
+
+- **Revoked staging files** become eligible after 24 hours. Cleanup requires a matching key and application on a revoked grant with no attached document.
+- **Attached originals** expire after 30 days. The database checks document creation time and the worker checks file modification time independently. Cleanup uses file age and removes the original and private metadata only for a matching attached receipt and application. Superseded versions lose download access immediately. Structured evidence, receipts and audit history remain.
+
+Reconcile unknown or unmatched files manually. If the worker is offline, physical deletion waits until cleanup runs again. Database restart recovery and production deployment remain untested.

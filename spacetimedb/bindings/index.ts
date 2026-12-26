@@ -36,6 +36,7 @@ import {
 // Import all reducer arg schemas
 import AssignDemoUserReducer from "./assign_demo_user_reducer";
 import AttachDocumentReducer from "./attach_document_reducer";
+import AuthorizeDownloadReducer from "./authorize_download_reducer";
 import AuthorizeUploadReducer from "./authorize_upload_reducer";
 import CancelInvestigationReducer from "./cancel_investigation_reducer";
 import ChangePaymentInstructionsReducer from "./change_payment_instructions_reducer";
@@ -43,6 +44,7 @@ import ClaimInvestigationReducer from "./claim_investigation_reducer";
 import ClaimUploadReducer from "./claim_upload_reducer";
 import CompleteInvestigationReducer from "./complete_investigation_reducer";
 import ConfirmScheduleReducer from "./confirm_schedule_reducer";
+import ConsumeDownloadReducer from "./consume_download_reducer";
 import CreateApplicationReducer from "./create_application_reducer";
 import CreateClarificationDraftReducer from "./create_clarification_draft_reducer";
 import CreateMatchCandidateReducer from "./create_match_candidate_reducer";
@@ -88,6 +90,7 @@ import StaffResponsesRow from "./staff_responses_table";
 import StaffReviewsRow from "./staff_reviews_table";
 import StaffToolEventsRow from "./staff_tool_events_table";
 import WorkerAvailableJobsRow from "./worker_available_jobs_table";
+import WorkerDownloadsRow from "./worker_downloads_table";
 import WorkerJobOutcomesRow from "./worker_job_outcomes_table";
 import WorkerSnapshotsRow from "./worker_snapshots_table";
 import WorkerUploadGrantsRow from "./worker_upload_grants_table";
@@ -257,6 +260,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, WorkerAvailableJobsRow),
+  workerDownloads: __table({
+    name: 'worker_downloads',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, WorkerDownloadsRow),
   workerJobOutcomes: __table({
     name: 'worker_job_outcomes',
     indexes: [
@@ -284,6 +294,7 @@ const tablesSchema = __schema({
 const reducersSchema = __reducers(
   __reducerSchema("assign_demo_user", AssignDemoUserReducer),
   __reducerSchema("attach_document", AttachDocumentReducer),
+  __reducerSchema("authorize_download", AuthorizeDownloadReducer),
   __reducerSchema("authorize_upload", AuthorizeUploadReducer),
   __reducerSchema("cancel_investigation", CancelInvestigationReducer),
   __reducerSchema("change_payment_instructions", ChangePaymentInstructionsReducer),
@@ -291,6 +302,7 @@ const reducersSchema = __reducers(
   __reducerSchema("claim_upload", ClaimUploadReducer),
   __reducerSchema("complete_investigation", CompleteInvestigationReducer),
   __reducerSchema("confirm_schedule", ConfirmScheduleReducer),
+  __reducerSchema("consume_download", ConsumeDownloadReducer),
   __reducerSchema("create_application", CreateApplicationReducer),
   __reducerSchema("create_clarification_draft", CreateClarificationDraftReducer),
   __reducerSchema("create_match_candidate", CreateMatchCandidateReducer),

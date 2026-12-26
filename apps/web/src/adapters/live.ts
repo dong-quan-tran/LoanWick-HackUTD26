@@ -5,7 +5,7 @@ import { DbConnection } from '../generated';
 import type * as Native from '../generated/types';
 import type { FrontendAdapter, SessionState } from './types';
 import { prioritizeBorrowerApplications } from './types';
-import { reconcileUploadGrant, UnconfirmedUploadError, uploadWithCapability } from './upload';
+import { createUploadCapability, reconcileUploadGrant, UnconfirmedUploadError, uploadWithCapability } from './upload';
 import type { UploadGrant, UploadPort } from './upload';
 import { inspectContractFile } from './contract-file';
 
@@ -45,6 +45,7 @@ export class LiveAdapter implements FrontendAdapter {
   private credentials: { uri: string; database: string; token: string } | null = null;
   private ready = false;
   private queued = false;
+  downloadOriginal?: FrontendAdapter['downloadOriginal'];
   uploadDocument?: ((requestId: string, file: File) => Promise<string>) | undefined;
   uploadContract?: ((applicationId: string, file: File) => Promise<string>) | undefined;
   private uploads = new Set<AbortController>();
@@ -52,6 +53,7 @@ export class LiveAdapter implements FrontendAdapter {
   constructor(private transport?: DocumentTransport) {
     const origin = import.meta.env.VITE_UPLOAD_ORIGIN;
     const workerUserId = import.meta.env.VITE_UPLOAD_WORKER_ID;
+    if (origin) this.downloadOriginal = (id, version, sha256) => this.fetchOriginal(origin, id, version, sha256);
     if (origin && workerUserId) this.uploadDocument = (requestId, file) => this.upload(requestId, file, origin, workerUserId);
     if (origin && workerUserId && import.meta.env.VITE_CONTRACT_UPLOAD_ENABLED === 'true') this.uploadContract = (applicationId, file) => this.uploadOfficerContract(applicationId, file, origin, workerUserId);
   }
@@ -357,6 +359,34 @@ export class LiveAdapter implements FrontendAdapter {
       }));
     } catch (error) { if (error instanceof UnconfirmedUploadError) { this.pendingUploads.set(key, error.attempt); this.emit(); } throw error; } finally { this.uploads.delete(controller); }
   }
+  private async fetchOriginal(origin: string, id: string, version: number, sha256: string) {
+    const url = new URL('/documents/original', origin);
+    if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Expected an HTTPS document service.');
+    const connection = this.db();
+    const controller = new AbortController();
+    this.uploads.add(controller);
+    const timeout = setTimeout(() => controller.abort(), 30_000);
+    try {
+      const { secret, secretHash } = await createUploadCapability();
+      await connection.reducers.authorizeDownload({ documentId: nativeId(id), version, secretHash, ttlSeconds: 30 });
+      const response = await fetch(url, {
+        method: 'POST', credentials: 'omit', redirect: 'error', cache: 'no-store',
+        headers: { 'x-download-secret': secret }, signal: controller.signal,
+      });
+      if (!response.ok) throw new Error();
+      const bytes = await response.arrayBuffer();
+      const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+        b => b.toString(16).padStart(2, '0')).join('');
+      if (digest !== sha256 || controller.signal.aborted || connection !== this.db()) throw new Error();
+      return new Blob([bytes], { type: 'application/octet-stream' });
+    } catch {
+      throw new Error('Original unavailable. Check your access and the current document version.');
+    } finally {
+      clearTimeout(timeout);
+      this.uploads.delete(controller);
+    }
+  }
+
   async source(documentId: string, version: number) {
     this.db(); if (!this.transport) throw new Error('Source downloads are unavailable for this connection. Stored evidence excerpts remain available.');
     return this.transport.source({ documentId: nativeId(documentId), version });

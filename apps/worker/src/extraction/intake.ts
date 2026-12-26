@@ -791,3 +791,54 @@ function stripBom(value: string): string {
 function failed(failureReason: string): Extraction {
   return { extractionStatus: "failed", evidence: [], unknownFields: [], syntheticDemoLabel: false, failureReason };
 }
+
+// Synthetic originals have a separate lifetime from abandoned staging files.
+export const ORIGINAL_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+type Receipt = { id: string; applicationId: string; status: string; attachedDocumentId?: string | undefined };
+
+function receiptFor(root: string, name: string) {
+  const meta = JSON.parse(readFileSync(resolveInside(root, name + ".meta.json"), "utf8"));
+  if (meta.storageKey !== name || typeof meta.grantId !== "string" || typeof meta.applicationId !== "string") return;
+  return { id: meta.grantId as string, applicationId: meta.applicationId as string };
+}
+
+export function readOriginal(root: string, grant: { uploadId: string; applicationId: string; sha256: string }, nowMs: number) {
+  assertPrivateRoot(root);
+  for (const name of readdirSync(root)) {
+    if (!STORAGE_KEY.test(name)) continue;
+    let receipt;
+    try { receipt = receiptFor(root, name); } catch { continue; }
+    if (receipt?.id !== grant.uploadId || receipt.applicationId !== grant.applicationId) continue;
+    if (nowMs - statSync(resolveInside(root, name)).mtimeMs >= ORIGINAL_RETENTION_MS) break;
+    const bytes = readAuthorizedDownload(root, name, grant.applicationId);
+    if (createHash("sha256").update(bytes).digest("hex") === grant.sha256) return bytes;
+    break;
+  }
+  throw new WorkerRunError("INVALID_ARGUMENTS", "Original unavailable");
+}
+
+export function purgeExpiredOriginals(root: string, nowMs: number, grants: Iterable<Receipt>) {
+  if (!existsSync(root)) return 0;
+  assertPrivateRoot(root);
+  const attached = new Map<string, string>();
+  for (const grant of grants) {
+    if (grant.status === "attached" && grant.attachedDocumentId) attached.set(grant.id, grant.applicationId);
+  }
+  let removed = 0;
+  for (const file of readdirSync(root)) {
+    if (!file.endsWith(".meta.json")) continue;
+    const name = file.slice(0, -10);
+    if (!STORAGE_KEY.test(name)) continue;
+    let receipt;
+    try { receipt = receiptFor(root, name); } catch { continue; }
+    if (!receipt || attached.get(receipt.id) !== receipt.applicationId) continue;
+    const path = resolveInside(root, name);
+    const meta = resolveInside(root, file);
+    const dataExists = existsSync(path);
+    if (nowMs - statSync(dataExists ? path : meta).mtimeMs < ORIGINAL_RETENTION_MS) continue;
+    if (dataExists) unlinkSync(path);
+    unlinkSync(meta);
+    removed++;
+  }
+  return removed;
+}

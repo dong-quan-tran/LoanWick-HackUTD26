@@ -11,6 +11,7 @@ export interface FrontendAdapter extends CaseAdapter {
   readonly mode: 'fixture' | 'live';
   subscribeSession(value: (session: SessionState) => void): Unsubscribe;
   subscribeBorrowerApplications?(value: (items: BorrowerApplicationSummary[]) => void, error: (error: DomainError) => void): Unsubscribe;
+  downloadOriginal?: ((documentId: string, version: number, sha256: string) => Promise<Blob>) | undefined;
   source(documentId: string, version: number): Promise<string>;
   retry(): void;
   connect?(uri: string, database: string, token: string): void;
