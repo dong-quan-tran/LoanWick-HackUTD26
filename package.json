@@ -15,6 +15,7 @@
     "typecheck": "npm run build && tsc -p tsconfig.tests.json --noEmit",
     "test": "npm run build && vitest run",
     "evaluate": "npm run build && node scripts/evaluate.mjs",
+    "evaluate:extraction": "npm run build && node --import tsx scripts/evaluate-extraction.mjs",
     "fixtures:views": "npm run build && node scripts/export-demo-views.mjs",
     "dev:web": "npm run build && npm run dev --workspace @loanwick/web",
     "dev:web:live": "npm run build && npm run dev:live --workspace @loanwick/web",

@@ -39,6 +39,7 @@ PowerShell users can use `npm.cmd` if local execution policy blocks npm.ps1.
 | npm run typecheck | Build packages and type-check tests/configuration |
 | npm test | Build and run Vitest regression/fixture checks |
 | npm run evaluate | Compare deterministic outputs with independent expected fixtures and verify source hashes/excerpts |
+| npm run evaluate:extraction | Score synthetic file readers separately and list disabled readers in the [evaluation report](docs/EVALUATION.md) |
 | npm run fixtures:views | Regenerate explicitly synthetic staff/borrower view samples |
 | npm run dev:web | Start the fixture frontend at http://127.0.0.1:5173 |
 | npm run dev:web:live | Start the frontend against a live database |
