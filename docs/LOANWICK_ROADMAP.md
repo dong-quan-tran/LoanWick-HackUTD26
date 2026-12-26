@@ -8,7 +8,7 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 
 ## Progress tracker
 
-**Updated 2026-12-25 · 6 of 8 milestones complete · In review [LW-07](#lw-07--evaluation-and-continuous-integration)**
+**Updated 2026-12-26 · 7 of 8 milestones complete · In progress [LW-08](#lw-08--release-and-demo)**
 
 | ID | Deliverable | Depends on | Status | Evidence or next action |
 | --- | --- | --- | --- | --- |
@@ -19,20 +19,20 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 | LW-04 | Access controls and document lifecycle | LW-02, LW-03 | Done | [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5) · Merged at 6c26936 |
 | LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Done | [PR #6](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/6) · Merged at d2d0f11 |
 | LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | Done | [PR #7](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/7) · Merged at 91f2219 |
-| LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | In review | [PR #8](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/8) · [Evaluation results](EVALUATION.md) |
-| LW-08 | Reproducible release and demo | LW-07 | Planned | Rehearse deployment and rollback |
+| LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | Done | [PR #8](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/8) · Merged at b9546f8 |
+| LW-08 | Reproducible release and demo | LW-07 | In progress | Verify demo reset and prepare a reproducible walkthrough |
 
 Use **Planned → Ready → In progress → In review → Done**. Use **Blocked** with a specific dependency and the next unblocking action. Mark a milestone Done when its acceptance criteria pass and the change has landed on the fork's main branch. Link the merged PR or commit in the table. LW-00 is preparation and excluded from the total.
 
 ## Session handoff
 
-**2026-12-25 · LW-07 in review.** The [evaluation report](EVALUATION.md) records the version 1 results and limitations. The new workflow runs worker tests and built web service tests with synthetic inputs. Extraction results and skipped readers are separate from finding and citation metrics.
+**2026-12-26 · LW-08 in progress.** [PR #8](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/8) merged at `b9546f8`. The merged tree matches the reviewed commit. See the [version 1 evaluation report](EVALUATION.md) for measured results and limits.
 
-**Local verification** — 100 shared, 59 web, 76 worker and 24 disposable database tests passed. Chromium passed 24 fixture tests, 17 service tests in each reader mode and two connected database tests. Type checks, seed verification and both web builds passed. All seven analysis variants and five enabled extraction cases matched expectations. No live provider or production service ran.
+**Verification** — All four hosted workflows passed. Locally, 100 shared, 59 web, 76 worker and 24 disposable database tests passed. Chromium passed 24 fixture tests, 17 service tests in each reader mode and two connected database tests. Both web builds, type checks, seed verification and extraction checks passed. No external model or production service ran.
 
 **Resume here**
 
-Check [PR #8](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/8) on `7-evaluation-ci` for new commits, reviews and hosted checks. After merge, record the main commit, mark LW-07 Done (7 of 8) and move LW-08 to Ready. Begin with a clean checkout and verify the README setup and synthetic demo reset before the release rehearsal.
+Check [8-release-demo](https://github.com/dong-quan-tran/LoanWick-HackUTD26/tree/8-release-demo) for newer work. On a fresh checkout with Node 24, `npm ci` and `npm run dev:web` opened the sample at `/verify`. Reset restored the data but left a prior search active. Verify the fix and cancel behavior before recording the walkthrough. Cover conflict, no match and missing evidence, then rehearse staging health checks and rollback.
 
 **Copy into a new chat**
 
@@ -169,3 +169,4 @@ Use synthetic data for development and public demos. A match is a review concern
 - **2026-12-25** — Reviewed and merged LW-06 at `91f2219` after 297 local tests passed. Started LW-07 evaluation work.
 - **2026-12-25** — Added seven independently labeled LW-07 analysis variants and regression tests for omitted expectations and blocked checks mislabeled clean.
 - **2026-12-25** — Completed LW-07 evaluation metrics, independent extraction reporting and worker and service CI checks. Published [version 1 results](EVALUATION.md).
+- **2026-12-26** — Merged LW-07 in [PR #8](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/8) and began LW-08 by testing setup and reset on a fresh checkout.
