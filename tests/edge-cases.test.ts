@@ -74,6 +74,27 @@ describe('evaluation fails on damaged inputs', () => {
     writeFileSync(path, readFileSync(path, 'utf8').replace('ex-0042', 'EX-CHANGED'));
     expect(() => evaluate(root)).toThrow();
   });
+  it('fails evaluation if a blocked currency check is labeled as a clean result', () => {
+    const root = isolatedFixtures();
+    const path = join(root, 'fixtures/expected-results/variants-v1.json');
+    const expected = JSON.parse(readFileSync(path, 'utf8'));
+    expected['mixed-currencies'] = { findingType: null };
+    writeFileSync(path, JSON.stringify(expected));
+    const report = JSON.parse(evaluate(root));
+    expect(report.passed).toBe(false);
+    expect(report.variants.cases).toContainEqual({
+      name: 'mixed-currencies', actual: { blocked: 'MIXED_CURRENCY' },
+      expected: { findingType: null }, passed: false,
+    });
+  });
+  it('rejects missing variant expectations even if remaining cases pass', () => {
+    const root = isolatedFixtures();
+    const path = join(root, 'fixtures/expected-results/variants-v1.json');
+    const expected = JSON.parse(readFileSync(path, 'utf8'));
+    delete expected['missing-ownership'];
+    writeFileSync(path, JSON.stringify(expected));
+    expect(() => evaluate(root)).toThrow(/Missing or extra variant expectations/);
+  });
   it('reports a wrong expected group total instead of passing it', () => {
     const root = isolatedFixtures();
     const path = join(root, 'fixtures/expected-results/demo.json');

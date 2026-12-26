@@ -19,7 +19,7 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 | LW-04 | Access controls and document lifecycle | LW-02, LW-03 | Done | [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5) · Merged at 6c26936 |
 | LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Done | [PR #6](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/6) · Merged at d2d0f11 |
 | LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | Done | [PR #7](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/7) · Merged at 91f2219 |
-| LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | In progress | Add independent fixture expectations on `7-evaluation-ci` |
+| LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | In progress | Seven variants verified · Add evaluation metrics |
 | LW-08 | Reproducible release and demo | LW-07 | Planned | Rehearse deployment and rollback |
 
 Use **Planned → Ready → In progress → In review → Done**. Use **Blocked** with a specific dependency and the next unblocking action. Mark a milestone Done when its acceptance criteria pass and the change has landed on the fork's main branch. Link the merged PR or commit in the table. LW-00 is preparation and excluded from the total.
@@ -30,9 +30,11 @@ Use **Planned → Ready → In progress → In review → Done**. Use **Blocked*
 
 **Verification** — The merged tree matched the reviewed commit. Local checks passed with 95 shared, 59 web, 76 worker, 24 disposable database and 43 Chromium tests. Both web builds, type checks, seed evaluation and database fixture checks passed. GitHub listed no workflow runs for the PR head. Connected tests used synthetic data on a local database without external model calls.
 
+**LW-07 progress** — On `7-evaluation-ci`, `npm run check` passed 97 shared and 59 web tests, type checks, seed consistency and evaluation. The eight base applications yielded all four expected case findings and 51 verified evidence references. All seven [version 1 variants](../fixtures/expected-results/variants-v1.json) passed. They change extracted inputs in memory and test analysis only. The three findings, two valid no-match results and two blocked checks are separate from the base results. No extraction accuracy is implied.
+
 **Resume here**
 
-Check the [LW-07 branch](https://github.com/dong-quan-tran/LoanWick-HackUTD26/tree/7-evaluation-ci) for newer work before editing. Start with independent expected outcomes for variations on the eight seeded cases. Report skipped checks separately from clean comparisons. Next add evaluation metrics and worker and service browser coverage in CI.
+Continue on `7-evaluation-ci`. Add denominators for true, false and missed matches and citation accuracy to `scripts/evaluate.mjs`. Report blocked and skipped checks separately from no-match results. Keep extraction failures separate. Add worker and service browser checks to CI, then publish measured results with fixture versions and limitations.
 
 **Copy into a new chat**
 
@@ -112,7 +114,7 @@ Before LW-01 the UI could give the same reassuring message for the last two case
 
 ### LW-07 · Evaluation and continuous integration
 
-- [ ] Expand the eight seeded applications with independent expected results for reused identifiers, ownership ambiguity, group exposure, mixed currencies and incomplete evidence.
+- [x] Expand the eight seeded applications with independent expected results for reused identifiers, ownership ambiguity, group exposure, mixed currencies and incomplete evidence.
 - [ ] Report true and false matches, missed conflicts, skipped checks and citation accuracy with denominators. Keep extraction failures separate from analysis failures.
 - [ ] Add worker checks and production-response browser tests to CI. Keep credential-free checks reproducible. Label connected tests separately and record skipped checks.
 
@@ -166,3 +168,4 @@ Use synthetic data for development and public demos. A match is a review concern
 - **2026-12-25** — Merged LW-05 and started the LW-06 staff timeline.
 - **2026-12-25** — Added queue priorities, next actions and three-role mobile and connected browser coverage for LW-06.
 - **2026-12-25** — Reviewed and merged LW-06 at `91f2219` after 297 local tests passed. Started LW-07 evaluation work.
+- **2026-12-25** — Added seven independently labeled LW-07 analysis variants and regression tests for omitted expectations and blocked checks mislabeled clean.

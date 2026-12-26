@@ -1,3 +1,4 @@
+import { evaluateVariants } from './evaluate-variants.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -73,7 +74,8 @@ export function evaluateFixtures(root = resolve(dirname(fileURLToPath(import.met
   assert.ok(app, 'Payment scenario case does not exist');
   const state = getPaymentVerificationState(app.paymentRevision, snapshot.reviews.filter(r => r.applicationId === app.id));
   assert.equal(state.status, payment.expected); assert.equal(state.currentRevision, payment.currentRevision); assert.equal(state.observedRevision, payment.observedRevision);
-  return { synthetic: true, scope: 'Deterministic fixture evaluation only; not production fraud accuracy or live AI validation', passed: missing === 0 && unexpected === 0 && mismatches === 0,
+  const variants = evaluateVariants(snapshot, read('fixtures/expected-results/variants-v1.json'));
+  return { synthetic: true, scope: 'Deterministic fixture evaluation only; not production fraud accuracy or live AI validation', variants, passed: variants.passed && missing === 0 && unexpected === 0 && mismatches === 0,
     applications: snapshot.applications.length, sourceDocuments: sources.size, evidenceReferencesVerified: snapshot.evidence.length,
     expectedCaseFindingsFound: found, missing, unexpected, evidenceOrFactMismatches: mismatches, distinctConcerns: uniqueFindings.size,
     paymentVerification: state.status, elapsedMs: Math.round((performance.now() - started) * 100) / 100, cases: details };
