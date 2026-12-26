@@ -8,7 +8,7 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 
 ## Progress tracker
 
-**Updated 2026-12-25 · 4 of 8 milestones complete · In review [LW-05](#lw-05--evidence-backed-ai-explanations)**
+**Updated 2026-12-25 · 5 of 8 milestones complete · In review [LW-06](#lw-06--case-review-experience)**
 
 | ID | Deliverable | Depends on | Status | Evidence or next action |
 | --- | --- | --- | --- | --- |
@@ -17,8 +17,8 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 | LW-02 | Document intake and source citations | LW-01 | Done | [PR #3](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/3) · Merged at 8034c44 |
 | LW-03 | Persistent portfolio comparisons | LW-01, LW-02 | Done | [PR #4](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/4) · Merged at f44c423 |
 | LW-04 | Access controls and document lifecycle | LW-02, LW-03 | Done | [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5) · Merged at 6c26936 |
-| LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | In review | [Worker behavior](../apps/worker/README.md#finding-explanations) · Review local changes |
-| LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | Planned | Test a case from finding to resolution |
+| LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Done | [PR #6](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/6) · Merged at d2d0f11 |
+| LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | In review | [Queue and workflow verification](FRONTEND.md#case-review) |
 | LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | Planned | Add tests with each milestone, consolidate here |
 | LW-08 | Reproducible release and demo | LW-07 | Planned | Rehearse deployment and rollback |
 
@@ -26,13 +26,13 @@ Use **Planned → Ready → In progress → In review → Done**. Use **Blocked*
 
 ## Session handoff
 
-**2026-12-25 · LW-05 ready for review.** The worker saves deterministic findings independently of optional explanations. Staff see per-finding sources, model, outcome and elapsed time. A provider outage preserves the findings and unsent clarification drafts. Only an officer can send a current request.
+**2026-12-25 · LW-06 ready for review.** Applications prioritizes changed inputs, borrower replies, unresolved concerns and missing checks. The staff timeline retains the audit records behind each request, response, schedule change and decision.
 
-**Verification** — Scripted responses cover valid and invalid citations, including hostile document text. Disposable SpacetimeDB tests cover a stored report, a simulated provider outage, retained evidence, worker-created drafts and refusal to send a stale draft. Chromium covers source visibility when an explanation is rejected. No external model or production service was used.
+**Verification** — A 390px Chromium workflow exercises all three roles with reduced motion, keyboard controls and automated accessibility checks. Separate local database sessions cover a synthetic PDF upload, clarification, response, correction, recheck and reviewer resolution. The release test uses a separate control case with simulated funds.
 
 **Resume here**
 
-Review the local branch `5-evidence-explanations` before publishing. Deploy matching module, generated bindings, web client and worker together. Mark LW-05 Done after merge. Start LW-06 with a complete officer, borrower and reviewer journey.
+Review the local branch `6-case-review`. Mark LW-06 Done after merge, then begin LW-07 with independent fixture expectations.
 
 **Copy into a new chat**
 
@@ -104,9 +104,9 @@ Before LW-01 the UI could give the same reassuring message for the last two case
 
 ### LW-06 · Case review experience
 
-- [ ] Preserve the Applications home and verification desk described in PRODUCT.md. Prioritize incomplete checks, unresolved conflicts and stale cases in the work queue.
-- [ ] Show side-by-side evidence, comparison scope and the next action. Track officer requests, borrower responses, reviewer decisions and reasons in a timeline.
-- [ ] Exercise keyboard navigation, screen-reader labels, reduced motion and narrow mobile layouts across all three roles.
+- [x] Preserve the Applications home and verification desk described in PRODUCT.md. Prioritize incomplete checks, unresolved conflicts and stale cases in the work queue.
+- [x] Show side-by-side evidence, comparison scope and the next action. Track officer requests, borrower responses, reviewer decisions and reasons in a timeline.
+- [x] Exercise keyboard navigation, screen-reader labels, reduced motion and narrow mobile layouts across all three roles.
 
 **Acceptance** — A reviewer can reconstruct a case from upload through clarification, correction and recheck. A borrower sees only their own approved request. Any release remains simulated.
 
@@ -163,3 +163,5 @@ Use synthetic data for development and public demos. A match is a review concern
 - **2026-12-24** — Completed LW-04 implementation in [PR #5](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/5). Verified original downloads, revocation in an existing session, borrower isolation and retention cleanup.
 - **2026-12-25** — Merged LW-04 and started LW-05 with exact evidence ID checks for case summaries.
 - **2026-12-25** — Verified LW-05 citation checks, provider failure handling and officer approval with synthetic cases.
+- **2026-12-25** — Merged LW-05 and started the LW-06 staff timeline.
+- **2026-12-25** — Added queue priorities, next actions and three-role mobile and connected browser coverage for LW-06.

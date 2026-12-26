@@ -130,6 +130,12 @@ test('separate authorized sessions, stored evidence, clarification, stale review
     await officer!.getByRole('button', { name: 'Escalate concern', exact: true }).click();
     await expect(officer!.getByText('Human decision recorded in the audit history.')).toBeVisible();
 
+    await officer!.getByRole('tab', { name: 'Activity & audit' }).click();
+    const timeline = officer!.getByRole('list', { name: 'Case timeline' });
+    await expect(timeline.getByText(preview, { exact: true })).toBeVisible();
+    await expect(timeline.getByText(message, { exact: true })).toBeVisible();
+    await expect(timeline.getByText('Written response alone does not reconcile the two active exclusive claims. Escalated for further evidence.', { exact: true })).toBeVisible();
+
     // Use the clean negative-control case for release. A text-only response above
     // must not be treated as proof that the original ownership conflict vanished.
     expect(driver('analyze', 'demo-case-8')).toContain('"findings":0');
@@ -153,6 +159,8 @@ test('separate authorized sessions, stored evidence, clarification, stale review
     await review(reviewer!, 'Payment verification', /Synthetic account token/);
     await reviewer!.getByRole('button', { name: 'Simulate release', exact: true }).click();
     await expect(reviewer!.getByText('Release ID', { exact: true })).toBeVisible();
+    await reviewer!.getByRole('tab', { name: 'Activity & audit' }).click();
+    await expect(reviewer!.getByRole('list', { name: 'Case timeline' })).toContainText('Reviewed the actual current synthetic source and server revision.');
     expect(driver('retry-release', 'demo-case-8')).toContain('"releases":1');
     await login(reviewer!, 'reviewer'); // Reload requires explicit reauthentication.
     await openCase(reviewer!, 'demo-case-8');
@@ -170,6 +178,7 @@ test('separate authorized sessions, stored evidence, clarification, stale review
 test('officer replaces a schedule and reviewer sees the stale conflict before a fresh comparison', async ({ browser }) => {
   const { makeTextPdf } = await import('../../../worker/src/extraction/pdf-text');
   const officer = await browser.newPage({ ignoreHTTPSErrors: true }); // Disposable loopback certificate.
+  const borrower = await browser.newPage();
   const reviewer = await browser.newPage({ ignoreHTTPSErrors: true }); // Same disposable loopback HTTPS service.
   async function selectCase(application: string) {
     await officer.goto('/verify');
@@ -222,6 +231,20 @@ test('officer replaces a schedule and reviewer sees the stale conflict before a 
       'Demo borrower 3 claims sole and exclusive ownership of the listed equipment.']));
     await download.delete();
     const original = await scope.locator('small').innerText();
+    await login(officer, 'officer', '/applications');
+    await openCase(officer, 'demo-case-3');
+    await officer.getByRole('button', { name: 'Request clarification', exact: true }).click();
+    await officer.getByRole('button', { name: 'Save & preview request' }).click();
+    const preview = await officer.getByRole('region', { name: 'Borrower preview' }).getByRole('paragraph').first().innerText();
+    await officer.getByRole('button', { name: 'Send this request' }).click();
+    await expect(officer.getByText(/Request sent. Switch/)).toBeVisible();
+    await login(borrower, 'borrower-a', '/borrower/db.r.demo-case-3');
+    await expect(borrower.getByText(preview, { exact: true })).toBeVisible();
+    await expect(borrower.getByText(/Demo borrower 4|LW-3100/)).toHaveCount(0);
+    const response = 'I confirm the equipment on my submitted schedule.';
+    await borrower.getByLabel('Your response').fill(response);
+    await borrower.getByRole('button', { name: 'Send response', exact: true }).click();
+    await expect(officer.getByText(response, { exact: true })).toBeVisible();
     await selectCase('demo-case-4');
     const correction = makeTextPdf(['identifier: LW-3200', 'exclusiveOwnershipClaim: true']);
     await officer.getByLabel('Loan contract', { exact: true }).setInputFiles({ name: 'corrected.pdf', mimeType: 'application/pdf', buffer: correction });
@@ -243,7 +266,19 @@ test('officer replaces a schedule and reviewer sees the stale conflict before a 
     await reviewer.getByRole('tab', { name: 'Activity & audit' }).click();
     await expect(scope.filter({ hasText: original })).toContainText('Stale comparison');
     await expect(scope.filter({ hasText: 'Current comparison' })).toHaveCount(1);
+    await reviewer.getByRole('button', { name: 'Next · Review borrower response' }).click();
+    await expect(reviewer.getByText(response, { exact: true })).toBeVisible();
+    const reason = 'The corrected schedule and new comparison show no remaining equipment match.';
+    await reviewer.getByLabel('Decision rationale').fill(reason);
+    await reviewer.getByRole('button', { name: 'Resolve concern', exact: true }).click();
+    await expect(reviewer.getByText('Human decision recorded in the audit history.')).toBeVisible();
+    await reviewer.getByRole('tab', { name: 'Activity & audit' }).click();
+    const timeline = reviewer.getByRole('list', { name: 'Case timeline' });
+    for (const text of [preview, response, reason]) await expect(timeline).toContainText(text);
+    await openCase(reviewer, 'demo-case-4');
+    await reviewer.getByRole('tab', { name: 'Activity & audit' }).click();
+    await expect(timeline).toContainText('Version 1 replaced by version 2');
   } finally {
-    await Promise.all([officer.close(), reviewer.close()]);
+    await Promise.all([officer.close(), reviewer.close(), borrower.close()]);
   }
 });

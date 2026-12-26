@@ -194,7 +194,10 @@ export class FixtureAdapter implements FrontendAdapter {
   subscribePortfolio: CaseAdapter['subscribePortfolio'] = (cb, err) => this.subscribe(() => {
     if (!['officer', 'reviewer'].includes(this.user.role)) fail('UNAUTHORIZED', 'Staff access is required.');
     if (this.failure === 'offline') fail('INVALID_STATE', 'Disconnected. Retry to load applications.');
-    return this.state.snapshot.applications.map(application => ({ application, openFindingCount: this.state.findings.filter(f => f.applicationId === application.id && f.status !== 'resolved').length, lastInvestigationStatus: this.state.jobs.filter(j => j.applicationId === application.id).at(-1)?.status ?? null }));
+    return this.state.snapshot.applications.map(application => ({ application,
+      reasons: this.readiness(application).reasons.map(r => r.code),
+      requestStates: this.state.requests.filter(r => r.applicationId === application.id).map(r => r.state),
+      openFindingCount: this.state.findings.filter(f => f.applicationId === application.id && f.status !== 'resolved').length, lastInvestigationStatus: this.state.jobs.filter(j => j.applicationId === application.id).at(-1)?.status ?? null }));
   }, cb, err);
   private error(e: unknown, correlationId: string): DomainError { return { code: (e as { code?: DomainError['code'] }).code ?? 'INVALID_INPUT', message: e instanceof Error ? e.message : 'The operation failed.', correlationId }; }
   private operation<T>(correlationId: string, action: () => T | Promise<T>): Promise<OperationResult<T>> {
