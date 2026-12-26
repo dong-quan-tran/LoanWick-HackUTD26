@@ -95,6 +95,38 @@ describe('evaluation fails on damaged inputs', () => {
     writeFileSync(path, JSON.stringify(expected));
     expect(() => evaluate(root)).toThrow(/Missing or extra variant expectations/);
   });
+  it('counts unexpected and missed findings separately when a label changes', () => {
+    const root = isolatedFixtures();
+    const path = join(root, 'fixtures/expected-results/demo.json');
+    const expected = JSON.parse(readFileSync(path, 'utf8'));
+    expected.cases[0].findings[0].findingType = 'collateral_ownership_unknown';
+    writeFileSync(path, JSON.stringify(expected));
+    expect(JSON.parse(evaluate(root))).toMatchObject({ passed: false, metrics: {
+      trueMatches: 3, falseMatches: 1, missedFindings: 1,
+      precision: { numerator: 3, denominator: 4 }, recall: { numerator: 3, denominator: 4 },
+      citationAccuracy: { numerator: 16, denominator: 20 },
+    } });
+  });
+  it('distinguishes a missing citation from a wrong match', () => {
+    const root = isolatedFixtures();
+    const path = join(root, 'fixtures/expected-results/demo.json');
+    const expected = JSON.parse(readFileSync(path, 'utf8'));
+    expected.cases[0].findings[0].evidenceIds.push('ev-missing');
+    writeFileSync(path, JSON.stringify(expected));
+    expect(JSON.parse(evaluate(root))).toMatchObject({ passed: false, metrics: {
+      trueMatches: 4, citationAccuracy: { numerator: 20, denominator: 20 },
+      citationRecall: { numerator: 20, denominator: 21 },
+    } });
+  });
+  it('fails when an uncheckable application is labeled complete', () => {
+    const root = isolatedFixtures();
+    const path = join(root, 'fixtures/expected-results/demo.json');
+    const expected = JSON.parse(readFileSync(path, 'utf8'));
+    const missing = expected.cases.find((c: { coverage: { status: string } }) => c.coverage.status === 'missing');
+    missing.coverage.status = 'complete';
+    writeFileSync(path, JSON.stringify(expected));
+    expect(JSON.parse(evaluate(root))).toMatchObject({ passed: false, metrics: { coverageMismatches: 1 } });
+  });
   it('reports a wrong expected group total instead of passing it', () => {
     const root = isolatedFixtures();
     const path = join(root, 'fixtures/expected-results/demo.json');

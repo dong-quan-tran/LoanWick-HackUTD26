@@ -1,8 +1,11 @@
 {
   "synthetic": true,
+  "version": 1,
+  "skippedCollateralIds": ["asset-similar-b"],
   "cases": [
     {
       "applicationId": "app-excavator-a",
+      "coverage": {"status": "partial", "compared": 6, "total": 7, "skipped": 1},
       "findings": [
         {
           "findingType": "collateral_conflict",
@@ -25,6 +28,7 @@
     },
     {
       "applicationId": "app-excavator-b",
+      "coverage": {"status": "partial", "compared": 6, "total": 7, "skipped": 1},
       "findings": [
         {
           "findingType": "collateral_conflict",
@@ -47,22 +51,27 @@
     },
     {
       "applicationId": "app-office-a",
+      "coverage": {"status": "partial", "compared": 6, "total": 7, "skipped": 1},
       "findings": []
     },
     {
       "applicationId": "app-office-b",
+      "coverage": {"status": "partial", "compared": 6, "total": 7, "skipped": 1},
       "findings": []
     },
     {
       "applicationId": "app-similar-a",
+      "coverage": {"status": "partial", "compared": 6, "total": 7, "skipped": 1},
       "findings": []
     },
     {
       "applicationId": "app-similar-b",
+      "coverage": {"status": "missing", "compared": 0, "total": 7, "skipped": 1},
       "findings": []
     },
     {
       "applicationId": "app-group-a",
+      "coverage": {"status": "partial", "compared": 6, "total": 7, "skipped": 1},
       "findings": [
         {
           "findingType": "group_review_required",
@@ -89,6 +98,7 @@
     },
     {
       "applicationId": "app-group-b",
+      "coverage": {"status": "partial", "compared": 6, "total": 7, "skipped": 1},
       "findings": [
         {
           "findingType": "group_review_required",

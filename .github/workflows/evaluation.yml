@@ -1,0 +1,59 @@
+name: Synthetic evaluation
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    name: Worker and synthetic fixtures (offline models)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LOANWICK_DOCX: '1'
+      LOANWICK_OCR: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y python3 poppler-utils tesseract-ocr tesseract-ocr-eng
+      - run: npm run build
+      - run: npm run typecheck --workspace @loanwick/worker
+      - run: npm test --workspace @loanwick/worker
+      - name: Score findings and citations
+        run: node scripts/evaluate.mjs > analysis.json
+      - name: Score file extraction separately
+        if: ${{ !cancelled() }}
+        run: node --import tsx scripts/evaluate-extraction.mjs > extraction.json
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: synthetic-evaluation
+          path: |
+            analysis.json
+            extraction.json
+          if-no-files-found: warn
+  service:
+    name: Built web app with local fixture worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e:service
+      - run: sudo apt-get update && sudo apt-get install -y python3 poppler-utils tesseract-ocr tesseract-ocr-eng
+      - name: Repeat service tests with Word and OCR enabled
+        run: npm run test:e2e:service --workspace @loanwick/web
+        env:
+          LOANWICK_DOCX: '1'
+          LOANWICK_OCR: '1'

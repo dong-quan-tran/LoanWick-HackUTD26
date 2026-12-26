@@ -6,7 +6,7 @@ import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { InvestigationSnapshotSchema, UserSchema, validateCheckResults } from '@loanwick/contracts';
-import { checkCollateralConflicts, checkGroupThreshold, getPaymentVerificationState } from '@loanwick/analysis';
+import { analyzeSnapshot, comparisonCoverage, getPaymentVerificationState } from '@loanwick/analysis';
 
 const findingKey = r => JSON.stringify([r.findingType, [...r.applicationIds].sort()]);
 const comparable = r => ({ findingType: r.findingType, applicationIds: [...r.applicationIds].sort(), evidenceIds: [...r.evidenceIds].sort(), facts: r.facts });
@@ -43,23 +43,46 @@ export function evaluateFixtures(root = resolve(dirname(fileURLToPath(import.met
     assert.notEqual(value, undefined, `Locator does not exist: ${evidence.id}`);
     assert.equal(value === null ? null : String(value), evidence.extractedValue, `Value differs from source: ${evidence.id}`);
   }
+  assert.equal(expected.version, 1, 'Unsupported expectation version');
   const expectedIds = expected.cases.map(c => c.applicationId);
   assert.equal(new Set(expectedIds).size, snapshot.applications.length, 'Expectations must cover every case once');
   assert.deepEqual([...expectedIds].sort(), snapshot.applications.map(a => a.id).sort());
   let found = 0, missing = 0, unexpected = 0, mismatches = 0;
   const details = [];
+  const skipped = new Set();
+  let correctCitations = 0, emittedCitations = 0, expectedCitations = 0;
+  let coverageMismatches = 0, compared = 0, possible = 0;
   const uniqueFindings = new Set();
   for (const scenario of expected.cases) {
     const current = { ...snapshot, applicationId: scenario.applicationId };
-    const actual = validateCheckResults(current, [...checkCollateralConflicts(current), ...checkGroupThreshold(current)]);
+    const analysis = analyzeSnapshot(current);
+    const actual = validateCheckResults(current, analysis.results);
+    const coverage = comparisonCoverage(current, analysis);
+    compared += coverage.compared;
+    possible += coverage.total;
+    for (const id of analysis.skippedCollateralIds) skipped.add(id);
     const expectedMap = new Map(scenario.findings.map(r => [findingKey(r), r]));
     assert.equal(expectedMap.size, scenario.findings.length, 'Duplicate expected finding');
     const actualMap = new Map(actual.map(r => [findingKey(r), r]));
+    assert.equal(actualMap.size, actual.length, 'Duplicate actual finding');
     const errors = [];
+    try {
+      assert.deepEqual(coverage, scenario.coverage);
+      assert.deepEqual(analysis.skippedCollateralIds, expected.skippedCollateralIds);
+    } catch {
+      coverageMismatches++;
+      errors.push('Unexpected collateral coverage or skipped claims');
+    }
+    // Score each citation in the context of its case and finding, including unmatched results.
+    for (const result of actual) emittedCitations += result.evidenceIds.length;
     for (const [key, expectedFinding] of expectedMap) {
+      expectedCitations += expectedFinding.evidenceIds.length;
       const actualFinding = actualMap.get(key);
       if (!actualFinding) { missing++; errors.push(`Missing ${key}`); continue; }
       found++;
+      for (const id of new Set(actualFinding.evidenceIds)) {
+        if (expectedFinding.evidenceIds.includes(id)) correctCitations++;
+      }
       try { assert.deepEqual(comparable(actualFinding), comparable(expectedFinding)); }
       catch { mismatches++; errors.push(`Evidence or quantitative facts mismatch: ${key}`); }
     }
@@ -67,7 +90,7 @@ export function evaluateFixtures(root = resolve(dirname(fileURLToPath(import.met
       uniqueFindings.add(actualFinding.deduplicationKey);
       if (!expectedMap.has(key)) { unexpected++; errors.push(`Unexpected ${key}`); }
     }
-    details.push({ applicationId: scenario.applicationId, expected: scenario.findings.length, actual: actual.length, errors });
+    details.push({ applicationId: scenario.applicationId, expected: scenario.findings.length, actual: actual.length, coverage, errors });
   }
   const payment = expected.paymentState;
   const app = snapshot.applications.find(a => a.id === payment.applicationId);
@@ -75,7 +98,19 @@ export function evaluateFixtures(root = resolve(dirname(fileURLToPath(import.met
   const state = getPaymentVerificationState(app.paymentRevision, snapshot.reviews.filter(r => r.applicationId === app.id));
   assert.equal(state.status, payment.expected); assert.equal(state.currentRevision, payment.currentRevision); assert.equal(state.observedRevision, payment.observedRevision);
   const variants = evaluateVariants(snapshot, read('fixtures/expected-results/variants-v1.json'));
-  return { synthetic: true, scope: 'Deterministic fixture evaluation only; not production fraud accuracy or live AI validation', variants, passed: variants.passed && missing === 0 && unexpected === 0 && mismatches === 0,
+  const ratio = (numerator, denominator) => ({ numerator, denominator, rate: denominator ? numerator / denominator : null });
+  const metrics = {
+    trueMatches: found, falseMatches: unexpected, missedFindings: missing,
+    precision: ratio(found, found + unexpected), recall: ratio(found, found + missing),
+    citationAccuracy: ratio(correctCitations, emittedCitations),
+    citationRecall: ratio(correctCitations, expectedCitations),
+    skippedClaims: ratio(skipped.size, snapshot.collateral.length),
+    skippedCollateralIds: [...skipped].sort(),
+    skippedComparisons: ratio(possible - compared, possible),
+    blockedVariants: ratio(variants.cases.filter(c => c.actual.blocked).length, variants.cases.length),
+    coverageMismatches,
+  };
+  return { synthetic: true, fixtureVersion: expected.version, metrics, scope: 'Deterministic fixture evaluation only; not production fraud accuracy or live AI validation', variants, passed: coverageMismatches === 0 && variants.passed && missing === 0 && unexpected === 0 && mismatches === 0,
     applications: snapshot.applications.length, sourceDocuments: sources.size, evidenceReferencesVerified: snapshot.evidence.length,
     expectedCaseFindingsFound: found, missing, unexpected, evidenceOrFactMismatches: mismatches, distinctConcerns: uniqueFindings.size,
     paymentVerification: state.status, elapsedMs: Math.round((performance.now() - started) * 100) / 100, cases: details };
