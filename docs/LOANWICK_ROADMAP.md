@@ -8,7 +8,7 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 
 ## Progress tracker
 
-**Updated 2026-12-26 · 7 of 8 milestones complete · In review [LW-08](#lw-08--release-and-demo)**
+**Updated 2026-12-26 · 8 of 8 milestones complete**
 
 | ID | Deliverable | Depends on | Status | Evidence or next action |
 | --- | --- | --- | --- | --- |
@@ -20,23 +20,23 @@ This is the development plan for [Johnny's fork](https://github.com/dong-quan-tr
 | LW-05 | Evidence-backed AI explanations | LW-01, LW-03, LW-04 | Done | [PR #6](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/6) · Merged at d2d0f11 |
 | LW-06 | Officer, borrower and reviewer workflow | LW-03, LW-04, LW-05 | Done | [PR #7](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/7) · Merged at 91f2219 |
 | LW-07 | Evaluation and CI coverage | LW-01 through LW-06 | Done | [PR #8](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/8) · Merged at b9546f8 |
-| LW-08 | Reproducible release and demo | LW-07 | In review | [PR #9](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/9) · [Rehearsal record](DEMO.md#release-record) |
+| LW-08 | Reproducible release and demo | LW-07 | Done | [PR #9](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/9) · Merged at 52159fc · [Rehearsal record](DEMO.md#release-record) |
 
 Use **Planned → Ready → In progress → In review → Done**. Use **Blocked** with a specific dependency and the next unblocking action. Mark a milestone Done when its acceptance criteria pass and the change has landed on the fork's main branch. Link the merged PR or commit in the table. LW-00 is preparation and excluded from the total.
 
 ## Session handoff
 
-**2026-12-26 · LW-08 in review.** [PR #9](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/9) on `8-release-demo` adds the [three-file demo](DEMO.md), screenshots, reset regression, health probe and rollback instructions. A clean checkout of candidate `dd5c4db` passed all three scenarios. Stopping the worker produced the redacted `worker-health` failure. The fallback at `76dd840` and the restored candidate both passed. The rehearsal used isolated loopback staging. No remote staging environment, production deployment or live provider was exercised.
+**2026-12-26 · All eight milestones complete.** [PR #9](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/9) merged into `main` at `52159fc` with the [three-file demo](DEMO.md), screenshots, reset regression, health probe and rollback instructions. A clean checkout of candidate `dd5c4db` passed all three scenarios. Stopping the worker produced the redacted `worker-health` failure. The fallback at `76dd840` and the restored candidate both passed. The rehearsal used isolated loopback staging. No remote staging environment, production deployment or live provider was exercised.
 
 **Verification** — 322 local test runs passed. This includes 100 shared, 59 web, 76 worker, 24 disposable database, 25 fixture browser, 18 service browser in each of two reader modes and two connected database tests. Both web builds, type checks, seed evaluation and extraction checks passed. For service tests, stop the local preview and worker first. Use `LOANWICK_CAPTURE_DEMO=1` only when intentionally refreshing screenshots.
 
 **Resume here**
 
-Check PR #9 for changes, reviews and hosted results. If the application changes, repeat the [release rehearsal](DEMO.md#health-and-recovery) against the new commit. After merge, record the main SHA and mark LW-08 Done (8 of 8). Keep the local rehearsal distinct from any later hosted deployment.
+The merged tree matches the reviewed PR head `b775fac`. All four hosted workflows passed. The pre-merge rerun verified the web build, all three demo outcomes, worker outage detection and both browser regressions. No roadmap tasks remain. For a new release, repeat the [rehearsal](DEMO.md#health-and-recovery) against the chosen commit. Hosted deployment remains separate.
 
 **Copy into a new chat**
 
-> Resume LoanWick in dong-quan-tran/LoanWick-HackUTD26. Read docs/LOANWICK_ROADMAP.md on main and check open PRs for a newer version. Read the latest session handoff. Continue the first unfinished task, run relevant tests and update the tracker and handoff. Keep changes on my fork.
+> Resume LoanWick in dong-quan-tran/LoanWick-HackUTD26. Read docs/LOANWICK_ROADMAP.md on main and check open PRs for a newer version. Read the latest session handoff. If an unfinished task exists, continue it, run relevant tests and update the tracker and handoff. Keep changes on my fork.
 
 ## Baseline
 
@@ -172,3 +172,4 @@ Use synthetic data for development and public demos. A match is a review concern
 - **2026-12-26** — Merged LW-07 in [PR #8](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/8) and began LW-08 by testing setup and reset on a fresh checkout.
 - **2026-12-26** — Added the sample walkthrough and a browser regression for canceling, confirming and reloading the synthetic reset.
 - **2026-12-26** — Rehearsed the three synthetic outcomes, worker outage and local rollback for [PR #9](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/9). Recorded screenshots, service versions and the recovery procedure.
+- **2026-12-26** — Merged [PR #9](https://github.com/dong-quan-tran/LoanWick-HackUTD26/pull/9) at `52159fc` and completed LW-08.
