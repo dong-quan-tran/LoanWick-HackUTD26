@@ -8,6 +8,20 @@ DealPilot is a hackathon prototype for evidence-backed commercial-loan investiga
 
 The [development roadmap](docs/LOANWICK_ROADMAP.md) tracks work on this fork. See the [database test scope](docs/DATABASE-TESTS.md) for connected workflow limits.
 
+## Run the three-file demo
+
+The award and [original submission](https://devpost.com/software/loan-wick) above describe the HackUTD team project. This fork adds the release rehearsal below. Keep all inputs synthetic.
+
+Use Node 24 and npm. Run each command from the repository root. No account, API key or database is needed.
+
+1. Run `npm ci` and `npm run build:web`.
+2. Start `npm run demo:worker`. Leave it running.
+3. In a second terminal start `npm run demo:preview`. It creates three PDFs under `demo-files/`.
+4. In a third terminal run `npm run demo:smoke`. Expect three passing scenarios.
+5. Open [Verify](http://127.0.0.1:5188/verify), choose `conflict.pdf` and click **Verify contract**. Repeat with `no-match.pdf` and `incomplete.pdf`. Use **Applications → Demo controls → Reset synthetic demo** in the same tab before repeating.
+
+See the [screenshots, expected results and rollback steps](docs/DEMO.md). This loopback preview is for local rehearsal only. Stop both processes with Ctrl+C.
+
 ## Frontend
 
 Run `npm ci` and `npm run dev:web`, then open http://127.0.0.1:5173/verify. Use synthetic data only.
@@ -21,6 +35,14 @@ Run `npm ci` and `npm run dev:web`, then open http://127.0.0.1:5173/verify. Use 
 Open **Source passages** to check the selected file’s SHA-256 digest, excerpts, locations and extraction methods. If terms disagree, confirm them with the borrower and submit a corrected copy. OCR results always need confirmation.
 
 The built demo checks a synthetic portfolio. Three of eight loans have comparable equipment IDs. A missing ID, unsupported identifier, empty comparison or skipped record requires review. Incomplete uploads stay on the verification screen and are excluded from Applications. A completed comparison only covers eligible records. A live AI explanation appears only when the worker returns one successfully. Rule-based findings remain visible if the explanation fails.
+
+### Rehearse and reset the sample
+
+1. From a clean checkout with Node 24, run `npm ci` and `npm run dev:web`. Open [Verify](http://127.0.0.1:5173/verify) and choose **Try a sample verification**. No credentials or file upload are required.
+2. After **Verification complete**, open [Applications](http://127.0.0.1:5173/applications) in the same tab. Check that one application has been investigated. Open Cedar Demo Excavation to compare the two ownership claims for equipment EX-0042.
+3. Return to **Applications**. Expand **Demo controls** at the bottom and choose **Reset synthetic demo**. Cancel keeps the current run. Confirm restores the officer view, clears the filters and simulated failure, and returns the eight original applications with zero investigated. Reload to verify the reset persisted.
+
+This resets local fixture data in the current tab. Connected database sessions have separate setup and cleanup.
 
 ## Local setup
 
